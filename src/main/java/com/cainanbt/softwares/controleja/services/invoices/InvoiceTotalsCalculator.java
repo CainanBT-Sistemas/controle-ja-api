@@ -14,9 +14,12 @@ import java.util.List;
 public class InvoiceTotalsCalculator {
     public static final String INTEREST_TYPE = "INVOICE_INTEREST";
     public static final String FINE_TYPE = "INVOICE_FINE";
+    public static final String SURCHARGE_TYPE = "INVOICE_SURCHARGE";
+    public static final String DISCOUNT_TYPE = "INVOICE_DISCOUNT";
 
     public static boolean isChargeItem(InstallmentPlan item) {
-        return INTEREST_TYPE.equals(item.getType()) || FINE_TYPE.equals(item.getType());
+        return INTEREST_TYPE.equals(item.getType()) || FINE_TYPE.equals(item.getType())
+                || SURCHARGE_TYPE.equals(item.getType()) || DISCOUNT_TYPE.equals(item.getType());
     }
 
     /**

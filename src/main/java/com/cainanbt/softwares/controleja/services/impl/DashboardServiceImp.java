@@ -85,8 +85,7 @@ public class DashboardServiceImp implements DashboardService {
     private Stream<TransactionResponseDTO> reportEntry(Transactions entry, Map<UUID, TransactionResponseDTO> adjustedInstallments) {
         TransactionResponseDTO detail = TransactionResponseDTO.toBasicDTO(entry);
         if (entry.getType() == TransactionType.PAGAMENTO_FATURA) {
-            return isPositive(detail.getInterestAmount()) || isPositive(detail.getFineAmount())
-                    ? Stream.of(detail) : Stream.empty();
+            return hasAdjustments(detail) ? Stream.of(detail) : Stream.empty();
         }
         boolean hasItems = detail.getItems() != null && !detail.getItems().isEmpty();
         if (entry.getAccount().getType() != AccountType.CREDIT_CARD) {
@@ -155,10 +154,10 @@ public class DashboardServiceImp implements DashboardService {
         periodValidator.validate(start, end);
         UUID userId = currentUserId();
         List<ChartDataDTO> categories = repository.getCreditCardExpensesByCategory(userId, start, end, TransactionType.DESPESA);
-        BigDecimal invoiceCharges = repository.sumInvoiceCharges(userId, start, end);
-        if (!isPositive(invoiceCharges)) return categories;
+        BigDecimal invoiceAdjustments = repository.sumInvoiceAdjustments(userId, start, end);
+        if (!isPositive(invoiceAdjustments)) return categories;
         List<ChartDataDTO> result = new ArrayList<>(categories);
-        result.add(new ChartDataDTO("Encargos de fatura", invoiceCharges, "#B7384A"));
+        result.add(new ChartDataDTO("Ajustes de fatura", invoiceAdjustments, "#B7384A"));
         return result;
     }
 
@@ -203,7 +202,7 @@ public class DashboardServiceImp implements DashboardService {
         BigDecimal expense = repository.getTotalByType(userId, TransactionType.DESPESA, start, end);
         income = projectionCalculator.nullToZero(income);
         expense = projectionCalculator.nullToZero(expense)
-                .add(projectionCalculator.nullToZero(repository.sumInvoiceCharges(userId, start, end)));
+                .add(projectionCalculator.nullToZero(repository.sumInvoiceAdjustments(userId, start, end)));
 
         return FinancialSummaryDTO.builder()
                 .totalIncome(income)

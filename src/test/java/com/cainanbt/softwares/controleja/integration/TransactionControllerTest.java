@@ -799,19 +799,24 @@ public class TransactionControllerTest extends BaseTest {
         request.setAmount(new BigDecimal("60.00"));
         request.setInterestAmount(new BigDecimal("9.00"));
         request.setFineAmount(new BigDecimal("3.00"));
+        request.setSurchargeAmount(new BigDecimal("6.00"));
+        request.setDiscountAmount(new BigDecimal("19.00"));
         request.setPaymentDate(DateUtils.localDateToEpoch(LocalDate.of(2025, 3, 1)));
 
         String paymentItemId = given().header("Authorization", "Bearer " + token)
                 .contentType(ContentType.JSON).body(request)
                 .post("/invoices/" + invoice + "/payments")
                 .then().statusCode(200)
-                .body("totalAmount", is(112.0f)).body("paidAmount", is(72.0f)).body("openAmount", is(40.0f))
+                .body("totalAmount", is(99.0f)).body("paidAmount", is(59.0f)).body("openAmount", is(40.0f))
                 .body("interestAmount", is(9.0f)).body("fineAmount", is(3.0f))
+                .body("surchargeAmount", is(6.0f)).body("discountAmount", is(19.0f))
                 .body("items.find { it.itemKind == 'INVOICE_INTEREST' }.amount", is(9.0f))
                 .body("items.find { it.itemKind == 'INVOICE_FINE' }.amount", is(3.0f))
+                .body("items.find { it.itemKind == 'INVOICE_SURCHARGE' }.amount", is(6.0f))
+                .body("items.find { it.itemKind == 'INVOICE_DISCOUNT' }.amount", is(-19.0f))
                 .body("items.find { it.itemKind == 'PURCHASE' }.amount", is(100.0f))
                 .extract().path("items.find { it.itemKind == 'PAYMENT' }.id");
-        assertEquals(new BigDecimal("928.00"), accountBalance(walletId));
+        assertEquals(new BigDecimal("941.00"), accountBalance(walletId));
         assertEquals(new BigDecimal("60.00"), accountBalance(cardAccount));
         assertEquals(new BigDecimal("1960.00"), invoiceCardLimit(invoice));
 
@@ -819,11 +824,12 @@ public class TransactionControllerTest extends BaseTest {
                 "SELECT transaction_id FROM invoicess WHERE id = ?", UUID.class, invoice);
         given().header("Authorization", "Bearer " + token)
                 .get("/transactions/" + paymentId).then().statusCode(200)
-                .body("amount", is(72.0f)).body("originalAmount", is(60.0f))
-                .body("interestAmount", is(9.0f)).body("fineAmount", is(3.0f));
+                .body("amount", is(59.0f)).body("originalAmount", is(60.0f))
+                .body("interestAmount", is(9.0f)).body("fineAmount", is(3.0f))
+                .body("surchargeAmount", is(6.0f)).body("discountAmount", is(19.0f));
         given().header("Authorization", "Bearer " + token)
                 .queryParam("start", request.getPaymentDate()).queryParam("end", request.getPaymentDate() + 86400000L)
-                .get("/dashboard/summary").then().statusCode(200).body("totalExpense", is(12.0f));
+                .get("/dashboard/summary").then().statusCode(200).body("totalExpense", is(-1.0f));
 
         given().header("Authorization", "Bearer " + token)
                 .post("/invoices/payments/" + paymentItemId + "/cancel").then().statusCode(200)
@@ -835,10 +841,19 @@ public class TransactionControllerTest extends BaseTest {
         assertEquals(new BigDecimal("1900.00"), invoiceCardLimit(invoice));
 
         request.setAmount(new BigDecimal("100.00"));
+        request.setDiscountAmount(new BigDecimal("119.00"));
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(request).post("/invoices/" + invoice + "/payments")
+                .then().statusCode(400);
+        assertEquals(new BigDecimal("1000.00"), accountBalance(walletId));
+
+        request.setDiscountAmount(new BigDecimal("118.00"));
         String fullPaymentItemId = given().header("Authorization", "Bearer " + token)
                 .contentType(ContentType.JSON).body(request).post("/invoices/" + invoice + "/payments")
                 .then().statusCode(200).body("openAmount", is(0.0f))
                 .extract().path("items.find { it.itemKind == 'PAYMENT' }.id");
+        assertEquals(new BigDecimal("1000.00"), accountBalance(walletId));
+        assertEquals(new BigDecimal("2000.00"), invoiceCardLimit(invoice));
 
         given().header("Authorization", "Bearer " + token)
                 .post("/invoices/payments/" + fullPaymentItemId + "/cancel").then().statusCode(200)

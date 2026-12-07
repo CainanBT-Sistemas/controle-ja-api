@@ -101,6 +101,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                     .openAmount(BigDecimal.ZERO)
                     .interestAmount(BigDecimal.ZERO)
                     .fineAmount(BigDecimal.ZERO)
+                    .surchargeAmount(BigDecimal.ZERO)
+                    .discountAmount(BigDecimal.ZERO)
                     .expirationDate(expEpoch)
                     .closeDate(closeEpoch)
                     .status(invoiceDateService.calculateInvoiceStatus(card, false, BigDecimal.ZERO, closeLocal, expLocal, month, year))
@@ -160,6 +162,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .openAmount(totals.openAmount())
                 .interestAmount(totalChargesOfType(items, InvoiceTotalsCalculator.INTEREST_TYPE))
                 .fineAmount(totalChargesOfType(items, InvoiceTotalsCalculator.FINE_TYPE))
+                .surchargeAmount(totalChargesOfType(items, InvoiceTotalsCalculator.SURCHARGE_TYPE))
+                .discountAmount(totalChargesOfType(items, InvoiceTotalsCalculator.DISCOUNT_TYPE).negate())
                 .expirationDate(expirationDate)
                 .closeDate(closeDate)
                 .status(status)
@@ -880,8 +884,16 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
         BigDecimal principal = request.getAmount();
         BigDecimal interest = invoiceTotalsCalculator.valueOrZero(request.getInterestAmount());
         BigDecimal fine = invoiceTotalsCalculator.valueOrZero(request.getFineAmount());
-        BigDecimal paidTotal = principal.add(interest).add(fine);
-        boolean hasCharges = interest.signum() > 0 || fine.signum() > 0;
+        BigDecimal surcharge = invoiceTotalsCalculator.valueOrZero(request.getSurchargeAmount());
+        BigDecimal discount = invoiceTotalsCalculator.valueOrZero(request.getDiscountAmount());
+        TransactionAmounts paymentAmounts = new TransactionAmounts(principal, interest, fine, surcharge, discount);
+        BigDecimal paidTotal = paymentAmounts.effectiveAmount();
+        if (paidTotal.signum() < 0) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O desconto não pode superar o principal mais os acréscimos.");
+        }
+        if (paidTotal.precision() - paidTotal.scale() > 36) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O valor final excede o máximo permitido.");
+        }
 
         Accounts sourceAccount = accountsService.findByIdOrThrow(request.getAccountId());
         invoiceDomainValidator.validatePaymentSourceAccount(sourceAccount, currentUser);
@@ -901,7 +913,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .description(notes)
                 .type(TransactionType.PAGAMENTO_FATURA)
                 .amount(paidTotal)
-                .amounts(hasCharges ? new TransactionAmounts(principal, interest, fine, BigDecimal.ZERO, BigDecimal.ZERO) : null)
+                .amounts(paymentAmounts.hasAdjustments() ? paymentAmounts : null)
                 .fixed(false)
                 .paid(true)
                 .enabled(true)
@@ -970,6 +982,12 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
         }
         if (fine.signum() > 0) {
             updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.FINE_TYPE, "Multa da fatura", fine));
+        }
+        if (surcharge.signum() > 0) {
+            updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.SURCHARGE_TYPE, "Outros acréscimos da fatura", surcharge));
+        }
+        if (discount.signum() > 0) {
+            updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.DISCOUNT_TYPE, "Desconto da fatura", discount.negate()));
         }
         installmentPlanService.save(paymentCredit);
         updatedItems.add(paymentCredit);

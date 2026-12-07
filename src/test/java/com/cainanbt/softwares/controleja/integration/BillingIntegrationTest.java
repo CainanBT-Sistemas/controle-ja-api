@@ -72,6 +72,17 @@ class BillingIntegrationTest extends BaseTest {
         verifyPurchase(other, buy(PLUS, subscription)).statusCode(409)
                 .body("title", is("BILLING_TOKEN_ALREADY_LINKED"));
 
+        given().get(ROUTE + "/purchases").then().statusCode(401);
+        given().auth().oauth2(other.jwt()).get(ROUTE + "/purchases").then()
+                .statusCode(200).body("size()", is(0));
+        given().auth().oauth2(owner.jwt()).get(ROUTE + "/purchases").then()
+                .statusCode(200).body("size()", is(2))
+                .body("find { it.productId == 'controleja_plus' }.basePlanId", is("monthly"))
+                .body("find { it.productId == 'controleja_plus' }.autoRenew", is(true))
+                .body("find { it.productId == 'controleja_plus' }.active", is(true))
+                .body(not(containsString(lifetime))).body(not(containsString(subscription)))
+                .body(not(containsString("test-order"))).body(not(containsString("fingerprint")));
+
         when(google.verify(PACKAGE, PLUS, subscription))
                 .thenReturn(snapshot(PLUS, owner, "SUBSCRIPTION_STATE_EXPIRED", false, true, null));
         verifyPurchase(owner, buy(PLUS, subscription)).statusCode(200)

@@ -50,6 +50,11 @@ public class BillingController {
         return new BillingAccount(settings.packageName(), billing.accountId(SecurityContextUtils.getCurrentUser()));
     }
 
+    @GetMapping("/purchases")
+    public List<BillingService.PurchaseSummary> purchases() {
+        return billing.purchaseSummaries(SecurityContextUtils.getCurrentUser());
+    }
+
     @PostMapping("/verify")
     public BillingService.Result verify(@Valid @RequestBody BillingService.PurchaseRequest purchase) {
         return billing.verify(SecurityContextUtils.getCurrentUser(), purchase);

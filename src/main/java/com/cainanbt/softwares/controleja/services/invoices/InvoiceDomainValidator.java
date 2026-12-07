@@ -89,13 +89,15 @@ public class InvoiceDomainValidator {
         if (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O valor do pagamento deve ser maior que zero.");
         }
-        validateChargeAmount(request.getInterestAmount());
-        validateChargeAmount(request.getFineAmount());
+        validateAdjustmentAmount(request.getInterestAmount());
+        validateAdjustmentAmount(request.getFineAmount());
+        validateAdjustmentAmount(request.getSurchargeAmount());
+        validateAdjustmentAmount(request.getDiscountAmount());
     }
 
-    private void validateChargeAmount(BigDecimal amount) {
+    private void validateAdjustmentAmount(BigDecimal amount) {
         if (amount != null && (amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2)) {
-            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Juros e multa devem ser valores não negativos, com até duas casas decimais.");
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Os ajustes da fatura devem ser valores não negativos, com até duas casas decimais.");
         }
     }
 
