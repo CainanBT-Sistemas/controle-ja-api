@@ -29,7 +29,7 @@ public class RecurrenceWorkerService {
 
         for (RecurrenceRule rule : activeRules) {
             try {
-                transactionService.generateProjectionsForRule(rule, projectionLimit);
+                transactionService.generateProjectionsByRuleId(rule.getId(), rule.getUser().getId(), projectionLimit);
             } catch (Exception e) {
                 log.error("worker_error category=recurrence_projection exception={}", e.getClass().getSimpleName(), e);
             }

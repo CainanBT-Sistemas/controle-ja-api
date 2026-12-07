@@ -28,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
@@ -99,6 +101,29 @@ public class DashboardControllerTest extends BaseTest {
         dto.setIsFixed(false);
 
         given().header("Authorization", "Bearer " + token).contentType(ContentType.JSON).body(dto).post("/transactions").then().statusCode(200);
+    }
+
+    @Test
+    void reportsStructuredItemsAndAdjustmentsWithoutChangingBaseTotal() {
+        long now = DateUtils.getEpochNow();
+        given().header("Authorization", "Bearer " + token).contentType(ContentType.JSON)
+                .body(Map.ofEntries(Map.entry("name", "Mercado detalhado"), Map.entry("type", "DESPESA"),
+                        Map.entry("amount", 117), Map.entry("originalAmount", 120), Map.entry("discountAmount", 3),
+                        Map.entry("accountId", walletId), Map.entry("categoryId", catFoodId), Map.entry("paid", true),
+                        Map.entry("isFixed", false), Map.entry("date", now),
+                        Map.entry("items", List.of(Map.of("name", "Arroz", "amount", 25)))))
+                .post("/transactions").then().statusCode(200);
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", now - 86400000L).queryParam("end", now + 86400000L)
+                .get("/dashboard/transaction-details").then().statusCode(200)
+                .body("size()", is(1)).body("[0].originalAmount", is(120.0f))
+                .body("[0].amount", is(117.0f)).body("[0].discountAmount", is(3.0f))
+                .body("[0].items[0].name", is("Arroz"));
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", now - 86400000L).queryParam("end", now + 86400000L)
+                .get("/dashboard/summary").then().statusCode(200).body("totalExpense", is(467.0f));
     }
 
     @Test

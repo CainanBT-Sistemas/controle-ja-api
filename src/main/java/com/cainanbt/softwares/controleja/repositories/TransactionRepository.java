@@ -23,6 +23,15 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
             "ORDER BY t.date DESC, t.createdAt DESC")
     List<Transactions> findCashFlowTransactionsByMonth(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
+    @Query("""
+            SELECT COALESCE(SUM(COALESCE(t.amounts.interestAmount, 0) + COALESCE(t.amounts.fineAmount, 0)), 0)
+            FROM Transactions t
+            WHERE t.user.id = :userId AND t.type = com.cainanbt.softwares.controleja.enums.TransactionType.PAGAMENTO_FATURA
+              AND t.paid = true AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL
+              AND t.account.type <> com.cainanbt.softwares.controleja.enums.AccountType.CREDIT_CARD
+            """)
+    BigDecimal sumInvoiceCharges(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
+
     @Query("SELECT t FROM Transactions t WHERE t.user.id = :userId AND t.deletedAt IS NULL ORDER BY t.date DESC")
     List<Transactions> findByUserIdOrderByDateDesc(@Param("userId") UUID userId);
 
@@ -82,6 +91,9 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
 
     @Query("SELECT MAX(t.date) FROM Transactions t WHERE t.recurrenceRule.id = :ruleId AND t.deletedAt IS NULL")
     Long findMaxDateByRuleId(@Param("ruleId") UUID ruleId);
+
+    @Query(value = "SELECT MAX(date) FROM transactions WHERE recurrence_rule_id = :ruleId", nativeQuery = true)
+    Long findMaxProjectedCreditCardDate(@Param("ruleId") UUID ruleId);
 
     @Query("SELECT t FROM Transactions t WHERE t.recurrenceRule.id = :ruleId AND t.paid = false AND t.date >= :now AND t.deletedAt IS NULL")
     List<Transactions> findFutureUnpaidByRuleId(@Param("ruleId") UUID ruleId, @Param("now") Long now);

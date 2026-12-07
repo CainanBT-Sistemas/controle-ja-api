@@ -6,6 +6,7 @@ import com.cainanbt.softwares.controleja.dtos.CategoryDTO;
 import com.cainanbt.softwares.controleja.dtos.CreditCardDTO;
 import com.cainanbt.softwares.controleja.dtos.InsertUpdateUserDTO;
 import com.cainanbt.softwares.controleja.dtos.TransactionDTO;
+import com.cainanbt.softwares.controleja.dtos.TransactionItemDTO;
 import com.cainanbt.softwares.controleja.dtos.UserLoginDTO;
 import com.cainanbt.softwares.controleja.dtos.invoices.InvoicePaymentRequestDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.AccountResponseDTO;
@@ -96,6 +97,56 @@ public class TransactionControllerTest extends BaseTest {
         bankId = given().header("Authorization", "Bearer " + token)
                 .contentType(ContentType.JSON).body(acc2).post("/accounts")
                 .then().statusCode(200).extract().as(AccountResponseDTO.class).getId();
+    }
+
+    @Test
+    void shouldPersistCompositionAndRestoreTheOriginalPendingState() {
+        long dueDate = DateUtils.localDateToEpoch(LocalDate.of(2026, 12, 3));
+        long paymentDate = DateUtils.localDateToEpoch(LocalDate.of(2026, 12, 8));
+        TransactionDTO expense = new TransactionDTO();
+        expense.setName("Compra detalhada");
+        expense.setDescription("Conferir cupom\nCompra da semana");
+        expense.setType(TransactionType.DESPESA);
+        expense.setAccountId(walletId);
+        expense.setCategoryId(categoryId);
+        expense.setDate(dueDate);
+        expense.setPaid(false);
+        expense.setIsFixed(false);
+        expense.setAmount(new BigDecimal("100.00"));
+        expense.setItems(List.of(new TransactionItemDTO("Arroz", new BigDecimal("35.50"))));
+        String id = given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(expense).post("/transactions")
+                .then().statusCode(200).extract().path("id");
+
+        expense.setItems(null);
+        expense.setOriginalAmount(new BigDecimal("100.00"));
+        expense.setInterestAmount(new BigDecimal("8.00"));
+        expense.setFineAmount(new BigDecimal("4.00"));
+        expense.setDiscountAmount(new BigDecimal("2.00"));
+        expense.setPaid(true);
+        expense.setDate(paymentDate);
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(expense).put("/transactions/" + id)
+                .then().statusCode(200);
+
+        given().header("Authorization", "Bearer " + token).get("/transactions/" + id)
+                .then().statusCode(200).body("amount", is(110.0f))
+                .body("originalAmount", is(100.0f)).body("fineAmount", is(4.0f))
+                .body("items[0].name", is("Arroz"))
+                .body("description", is("Conferir cupom\nCompra da semana"));
+        assertEquals(new BigDecimal("890.00"), accountBalance(walletId));
+
+        expense.setOriginalAmount(null);
+        expense.setInterestAmount(null);
+        expense.setFineAmount(null);
+        expense.setDiscountAmount(null);
+        expense.setPaid(false);
+        expense.setAmount(new BigDecimal("110.00"));
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(expense).put("/transactions/" + id)
+                .then().statusCode(200).body("amount", is(100.0f)).body("paid", is(false))
+                .body("date", is(dueDate)).body("items[0].name", is("Arroz"));
+        assertEquals(new BigDecimal("1000.00"), accountBalance(walletId));
     }
 
     @Test
@@ -736,6 +787,66 @@ public class TransactionControllerTest extends BaseTest {
 
         given().header("Authorization", "Bearer " + token).get("/cards")
                 .then().body("find { it.name == 'Nubank Gold' }.currentLimit", is(1400.0f));
+    }
+
+    @Test
+    void shouldKeepInvoiceChargesSeparateAndReverseOnlyTheirPayment() {
+        UUID cardAccount = createCreditCardAux("Cartão com encargos", new BigDecimal("2000.00"));
+        UUID invoice = createInvoiceForPayment(cardAccount, LocalDate.of(2025, 1, 1));
+
+        InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
+        request.setAccountId(walletId);
+        request.setAmount(new BigDecimal("60.00"));
+        request.setInterestAmount(new BigDecimal("9.00"));
+        request.setFineAmount(new BigDecimal("3.00"));
+        request.setPaymentDate(DateUtils.localDateToEpoch(LocalDate.of(2025, 3, 1)));
+
+        String paymentItemId = given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(request)
+                .post("/invoices/" + invoice + "/payments")
+                .then().statusCode(200)
+                .body("totalAmount", is(112.0f)).body("paidAmount", is(72.0f)).body("openAmount", is(40.0f))
+                .body("interestAmount", is(9.0f)).body("fineAmount", is(3.0f))
+                .body("items.find { it.itemKind == 'INVOICE_INTEREST' }.amount", is(9.0f))
+                .body("items.find { it.itemKind == 'INVOICE_FINE' }.amount", is(3.0f))
+                .body("items.find { it.itemKind == 'PURCHASE' }.amount", is(100.0f))
+                .extract().path("items.find { it.itemKind == 'PAYMENT' }.id");
+        assertEquals(new BigDecimal("928.00"), accountBalance(walletId));
+        assertEquals(new BigDecimal("60.00"), accountBalance(cardAccount));
+        assertEquals(new BigDecimal("1960.00"), invoiceCardLimit(invoice));
+
+        UUID paymentId = jdbcTemplate.queryForObject(
+                "SELECT transaction_id FROM invoicess WHERE id = ?", UUID.class, invoice);
+        given().header("Authorization", "Bearer " + token)
+                .get("/transactions/" + paymentId).then().statusCode(200)
+                .body("amount", is(72.0f)).body("originalAmount", is(60.0f))
+                .body("interestAmount", is(9.0f)).body("fineAmount", is(3.0f));
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", request.getPaymentDate()).queryParam("end", request.getPaymentDate() + 86400000L)
+                .get("/dashboard/summary").then().statusCode(200).body("totalExpense", is(12.0f));
+
+        given().header("Authorization", "Bearer " + token)
+                .post("/invoices/payments/" + paymentItemId + "/cancel").then().statusCode(200)
+                .body("openAmount", is(100.0f)).body("items", hasSize(1));
+        given().header("Authorization", "Bearer " + token)
+                .post("/invoices/payments/" + paymentId + "/cancel").then().statusCode(400);
+        assertEquals(new BigDecimal("1000.00"), accountBalance(walletId));
+        assertEquals(new BigDecimal("0.00"), accountBalance(cardAccount));
+        assertEquals(new BigDecimal("1900.00"), invoiceCardLimit(invoice));
+
+        request.setAmount(new BigDecimal("100.00"));
+        String fullPaymentItemId = given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(request).post("/invoices/" + invoice + "/payments")
+                .then().statusCode(200).body("openAmount", is(0.0f))
+                .extract().path("items.find { it.itemKind == 'PAYMENT' }.id");
+
+        given().header("Authorization", "Bearer " + token)
+                .post("/invoices/payments/" + fullPaymentItemId + "/cancel").then().statusCode(200)
+                .body("openAmount", is(100.0f)).body("items.find { it.itemKind == 'PURCHASE' }.paid", is(false));
+        float expenseAfterCancellation = given().header("Authorization", "Bearer " + token)
+                .queryParam("start", request.getPaymentDate()).queryParam("end", request.getPaymentDate() + 86400000L)
+                .get("/dashboard/summary").then().statusCode(200).extract().jsonPath().getFloat("totalExpense");
+        assertEquals(0f, expenseAfterCancellation);
     }
 
     @Test

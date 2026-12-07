@@ -1,10 +1,12 @@
 package com.cainanbt.softwares.controleja.dtos.invoices;
 
+import com.cainanbt.softwares.controleja.dtos.TransactionItemDTO;
 import com.cainanbt.softwares.controleja.enums.RecurrenceFrequency;
 import lombok.Builder;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -28,6 +30,13 @@ public class InvoiceItemDTO {
     private Integer paidInstallments;
     private String type;
     private BigDecimal amount;
+    private BigDecimal originalAmount;
+    private BigDecimal interestAmount;
+    private BigDecimal fineAmount;
+    private BigDecimal surchargeAmount;
+    private BigDecimal discountAmount;
+    private BigDecimal itemsBaseAmount;
+    private List<TransactionItemDTO> items;
     private Boolean paid;
     private Boolean fixed;
     private Boolean isFixed;

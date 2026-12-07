@@ -1,6 +1,8 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
 import com.cainanbt.softwares.controleja.dtos.TransactionDTO;
+import com.cainanbt.softwares.controleja.dtos.TransactionItemDTO;
+import com.cainanbt.softwares.controleja.dtos.responses.TransactionResponseDTO;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Category;
 import com.cainanbt.softwares.controleja.entities.CreditCard;
@@ -8,6 +10,7 @@ import com.cainanbt.softwares.controleja.entities.InstallmentPlan;
 import com.cainanbt.softwares.controleja.entities.Invoices;
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
 import com.cainanbt.softwares.controleja.entities.Transactions;
+import com.cainanbt.softwares.controleja.entities.TransactionAmounts;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.AccountType;
 import com.cainanbt.softwares.controleja.enums.OperationScope;
@@ -687,7 +690,7 @@ class TransactionServiceImplTest {
     }
 
     @Test
-    void updateTransactionDTO_whenCreditCardPurchaseAmountChanges_shouldAdjustCardLimit() {
+    void updateTransactionDTO_whenEditingOneCreditCardInstallment_preservesPaidInstallmentAndAdjustsLimit() {
         try (MockedStatic<SecurityContextUtils> mocked = Mockito.mockStatic(SecurityContextUtils.class)) {
             mocked.when(SecurityContextUtils::getCurrentUser).thenReturn(currentUser);
 
@@ -700,12 +703,14 @@ class TransactionServiceImplTest {
                     .accounts(cardAccount)
                     .build();
             Invoices openInvoice = invoice(false, "100.00", card, 5, 2026);
-            InstallmentPlan installment = installment(purchaseId, openInvoice, 1, "100.00", false);
+            Invoices paidInvoice = invoice(true, "100.00", card, 4, 2026);
+            InstallmentPlan paid = installment(purchaseId, paidInvoice, 5, 10, "100.00", true);
+            InstallmentPlan installment = installment(purchaseId, openInvoice, 6, 10, "100.00", false);
             Transactions purchase = Transactions.builder()
                     .id(purchaseId)
                     .name("Compra")
                     .type(TransactionType.DESPESA)
-                    .amount(new BigDecimal("100.00"))
+                    .amount(new BigDecimal("200.00"))
                     .creditCard(card)
                     .user(currentUser)
                     .build();
@@ -715,13 +720,16 @@ class TransactionServiceImplTest {
             when(invoicesService.findById(installment.getId())).thenReturn(Optional.empty());
             when(installmentPlanService.findById(installment.getId())).thenReturn(Optional.of(installment));
             when(repository.findById(purchaseId)).thenReturn(Optional.of(purchase));
-            when(installmentPlanService.findByPurchaseId(purchaseId)).thenReturn(List.of(installment));
+            when(installmentPlanService.findByPurchaseId(purchaseId)).thenReturn(List.of(paid, installment));
             when(repository.save(purchase)).thenReturn(purchase);
 
             service.updateTransactionDTO(installment.getId(), dto, OperationScope.ONLY_THIS);
 
             assertEquals(new BigDecimal("70.00"), openInvoice.getAmount());
-            assertEquals(new BigDecimal("70.00"), purchase.getAmount());
+            assertEquals(new BigDecimal("100.00"), paidInvoice.getAmount());
+            assertEquals(new BigDecimal("100.00"), paid.getAmount());
+            assertEquals(openInvoice.getId(), installment.getInvoices().getId());
+            assertEquals(new BigDecimal("170.00"), purchase.getAmount());
             assertEquals(new BigDecimal("430.00"), card.getCurrentLimit());
             verify(creditCardService).updateLimit(card);
         }
@@ -948,6 +956,77 @@ class TransactionServiceImplTest {
             verify(repository).saveAll(List.of(future));
             verify(repository).save(selected);
             verify(repository).findMaxDateByRuleId(selected.getRecurrenceRule().getId());
+        }
+    }
+
+    @Test
+    void softDelete_whenEndingCardRecurrence_removesEditableFutureChargesAndStopsWorker() {
+        try (MockedStatic<SecurityContextUtils> mocked = Mockito.mockStatic(SecurityContextUtils.class)) {
+            mocked.when(SecurityContextUtils::getCurrentUser).thenReturn(currentUser);
+            Accounts account = Accounts.builder().id(UUID.randomUUID()).type(AccountType.CREDIT_CARD).build();
+            long date = DateUtils.localDateToEpoch(LocalDate.of(2027, 6, 1));
+            RecurrenceRule rule = recurrenceRule(date, account, null);
+            CreditCard card = CreditCard.builder().id(UUID.randomUUID())
+                    .currentLimit(new BigDecimal("300.00")).totalLimit(new BigDecimal("500.00")).build();
+            Transactions selected = recurringTransaction(rule, account, null, date, "Assinatura", "100.00", false);
+            selected.setCreditCard(card);
+            Transactions future = recurringTransaction(rule, account, null, date + 1, "Assinatura", "100.00", false);
+            Transactions locked = recurringTransaction(rule, account, null, date + 2, "Assinatura", "100.00", false);
+            Invoices selectedInvoice = invoice(false, "100.00", card, 6, 2027);
+            Invoices futureInvoice = invoice(false, "100.00", card, 7, 2027);
+            Invoices lockedInvoice = invoice(true, "100.00", card, 8, 2027);
+            InstallmentPlan reference = installment(selected.getId(), selectedInvoice, 1, 1, "100.00", false);
+            reference.setCreatedAt(rule.getCreatedAt());
+            InstallmentPlan next = installment(future.getId(), futureInvoice, 1, 1, "100.00", false);
+            InstallmentPlan protectedItem = installment(locked.getId(), lockedInvoice, 1, 1, "100.00", false);
+            when(installmentPlanService.findById(reference.getId())).thenReturn(Optional.of(reference));
+            when(repository.findById(selected.getId())).thenReturn(Optional.of(selected));
+            when(recurrenceRuleService.findByIdForUpdateOrThrow(rule.getId())).thenReturn(rule);
+            when(repository.findFutureUnpaidByRuleId(rule.getId(), date)).thenReturn(List.of(selected, future, locked));
+            when(installmentPlanService.findByPurchaseId(selected.getId())).thenReturn(List.of(reference));
+            when(installmentPlanService.findByPurchaseId(future.getId())).thenReturn(List.of(next));
+            when(installmentPlanService.findByPurchaseId(locked.getId())).thenReturn(List.of(protectedItem));
+
+            service.softDelete(reference.getId(), OperationScope.FROM_THIS_FORWARD);
+            service.generateProjectionsByRuleId(rule.getId(), currentUser.getId(), LocalDate.of(2028, 1, 1));
+
+            assertEquals(RuleStatus.CANCELED, rule.getStatus());
+            assertNotNull(reference.getDeletedAt());
+            assertNotNull(next.getDeletedAt());
+            assertNotNull(future.getDeletedAt());
+            assertNull(protectedItem.getDeletedAt());
+            assertEquals(new BigDecimal("0.00"), futureInvoice.getAmount());
+            assertEquals(new BigDecimal("100.00"), lockedInvoice.getAmount());
+            assertEquals(new BigDecimal("400.00"), card.getCurrentLimit());
+            verify(recurrenceRuleService).save(rule);
+            verify(repository, never()).findMaxProjectedCreditCardDate(rule.getId());
+        }
+    }
+
+    @Test
+    void softDelete_whenSkippingOneProjectedCardCharge_keepsRecurrenceAndLimit() {
+        try (MockedStatic<SecurityContextUtils> mocked = Mockito.mockStatic(SecurityContextUtils.class)) {
+            mocked.when(SecurityContextUtils::getCurrentUser).thenReturn(currentUser);
+            Accounts account = Accounts.builder().id(UUID.randomUUID()).type(AccountType.CREDIT_CARD).build();
+            long date = DateUtils.localDateToEpoch(LocalDate.of(2027, 6, 1));
+            RecurrenceRule rule = recurrenceRule(date, account, null);
+            CreditCard card = CreditCard.builder().id(UUID.randomUUID())
+                    .currentLimit(new BigDecimal("300.00")).totalLimit(new BigDecimal("500.00")).build();
+            Transactions purchase = recurringTransaction(rule, account, null, date, "Assinatura", "100.00", false);
+            purchase.setCreditCard(card);
+            Invoices invoice = invoice(false, "100.00", card, 6, 2027);
+            InstallmentPlan item = installment(purchase.getId(), invoice, 1, 1, "100.00", false);
+            item.setCreatedAt(rule.getCreatedAt() - 1);
+            when(installmentPlanService.findById(item.getId())).thenReturn(Optional.of(item));
+            when(repository.findById(purchase.getId())).thenReturn(Optional.of(purchase));
+
+            service.softDelete(item.getId(), OperationScope.ONLY_THIS);
+
+            assertEquals(RuleStatus.ACTIVE, rule.getStatus());
+            assertNotNull(item.getDeletedAt());
+            assertEquals(new BigDecimal("0.00"), invoice.getAmount());
+            assertEquals(new BigDecimal("300.00"), card.getCurrentLimit());
+            verify(recurrenceRuleService, never()).save(rule);
         }
     }
 
@@ -1409,6 +1488,55 @@ class TransactionServiceImplTest {
             assertEquals(new BigDecimal("50.00"), transaction.getAmount());
             verify(accountsService).update(oldAccount);
             verify(accountsService).update(newAccount);
+        }
+    }
+
+    @Test
+    void settleAndReopen_whenExpenseHasSeparateAdjustments_reversesEffectiveValueAndRestoresPlan() {
+        try (MockedStatic<SecurityContextUtils> mocked = Mockito.mockStatic(SecurityContextUtils.class)) {
+            mocked.when(SecurityContextUtils::getCurrentUser).thenReturn(currentUser);
+            Accounts account = account();
+            account.setCurrentBalance(new BigDecimal("1000.00"));
+            long dueDate = DateUtils.localDateToEpoch(LocalDate.of(2027, 1, 5));
+            long settlementDate = DateUtils.localDateToEpoch(LocalDate.of(2027, 1, 10));
+            Transactions expense = Transactions.builder().id(UUID.randomUUID()).date(dueDate)
+                    .name("Mercado").description("Compra da casa").type(TransactionType.DESPESA)
+                    .amount(new BigDecimal("95.00")).amounts(new TransactionAmounts(
+                            new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("5.00")))
+                    .items(List.of(new TransactionItemDTO("Hortifruti", new BigDecimal("35.00"))))
+                    .paid(false).fixed(false).account(account).category(category()).user(currentUser).build();
+            when(repository.findByIdAndNotDeleted(expense.getId())).thenReturn(Optional.of(expense));
+            when(repository.save(expense)).thenReturn(expense);
+
+            TransactionDTO settlement = new TransactionDTO();
+            settlement.setAmount(new BigDecimal("112.00"));
+            settlement.setOriginalAmount(new BigDecimal("100.00"));
+            settlement.setInterestAmount(new BigDecimal("10.00"));
+            settlement.setFineAmount(new BigDecimal("7.00"));
+            settlement.setPaid(true);
+            settlement.setDate(settlementDate);
+            TransactionResponseDTO paid = service.updateTransactionDTO(expense.getId(), settlement, OperationScope.ONLY_THIS);
+
+            assertEquals(new BigDecimal("888.00"), account.getCurrentBalance());
+            assertEquals(new BigDecimal("112.00"), paid.getAmount());
+            assertEquals(new BigDecimal("100.00"), paid.getOriginalAmount());
+            assertEquals(new BigDecimal("7.00"), paid.getFineAmount());
+            assertEquals("Compra da casa", paid.getDescription());
+            assertEquals(1, paid.getItems().size());
+
+            TransactionDTO reopen = new TransactionDTO();
+            reopen.setAmount(paid.getAmount());
+            reopen.setDate(settlementDate);
+            reopen.setPaid(false);
+            TransactionResponseDTO pending = service.updateTransactionDTO(expense.getId(), reopen, OperationScope.ONLY_THIS);
+
+            assertEquals(new BigDecimal("1000.00"), account.getCurrentBalance());
+            assertEquals(new BigDecimal("95.00"), pending.getAmount());
+            assertEquals(BigDecimal.ZERO, pending.getInterestAmount());
+            assertEquals(new BigDecimal("5.00"), pending.getDiscountAmount());
+            assertEquals(dueDate, pending.getDate());
+            assertEquals(paid.getItems(), pending.getItems());
+            assertNull(expense.getPreviousSettlement());
         }
     }
 

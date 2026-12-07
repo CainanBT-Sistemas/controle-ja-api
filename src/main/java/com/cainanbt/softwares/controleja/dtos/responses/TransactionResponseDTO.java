@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.dtos.responses;
 
+import com.cainanbt.softwares.controleja.dtos.TransactionItemDTO;
+import com.cainanbt.softwares.controleja.entities.TransactionAmounts;
 import com.cainanbt.softwares.controleja.entities.Transactions;
 import com.cainanbt.softwares.controleja.enums.DrivingPredominance;
 import com.cainanbt.softwares.controleja.enums.FuelType;
@@ -8,6 +10,7 @@ import com.cainanbt.softwares.controleja.enums.TransactionType;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,6 +23,13 @@ public class TransactionResponseDTO {
     private String name;
     private TransactionType type;
     private BigDecimal amount;
+    private BigDecimal originalAmount;
+    private BigDecimal interestAmount;
+    private BigDecimal fineAmount;
+    private BigDecimal surchargeAmount;
+    private BigDecimal discountAmount;
+    private List<TransactionItemDTO> items;
+    private BigDecimal itemsBaseAmount;
     private Long date;
     private Boolean paid;
     private String description;
@@ -57,6 +67,9 @@ public class TransactionResponseDTO {
         dto.setName(entity.getName());
         dto.setType(entity.getType());
         dto.setAmount(entity.getAmount());
+        dto.applyAmounts(entity.getAmounts(), entity.getAmount());
+        dto.setItems(entity.getItems());
+        dto.setItemsBaseAmount(entity.getItemsBaseAmount());
         dto.setDate(entity.getDate());
         dto.setPaid(entity.getPaid());
 
@@ -110,6 +123,16 @@ public class TransactionResponseDTO {
         }
 
         return dto;
+    }
+
+    public void applyAmounts(TransactionAmounts amounts, BigDecimal fallback) {
+        originalAmount = amounts == null ? fallback : amounts.originalAmount();
+        if (amounts != null) {
+            interestAmount = amounts.interestAmount();
+            fineAmount = amounts.fineAmount();
+            surchargeAmount = amounts.surchargeAmount();
+            discountAmount = amounts.discountAmount();
+        }
     }
 
     private static void applyInstallmentMetadataFromName(TransactionResponseDTO dto, String name) {

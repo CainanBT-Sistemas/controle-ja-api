@@ -2,15 +2,22 @@ package com.cainanbt.softwares.controleja.repositories;
 
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
 import com.cainanbt.softwares.controleja.enums.RuleStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface RecurrenceRuleRepository extends JpaRepository<RecurrenceRule, UUID> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM RecurrenceRule r WHERE r.id = :id")
+    Optional<RecurrenceRule> findByIdForUpdate(@Param("id") UUID id);
 
     @EntityGraph(attributePaths = {"account", "targetAccount", "category", "user"})
     List<RecurrenceRule> findByUserIdAndStatusAndDeletedAtIsNull(UUID userId, RuleStatus status);

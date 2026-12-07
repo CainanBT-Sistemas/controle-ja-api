@@ -18,6 +18,8 @@ public class InvoiceDetailsDTO {
     private BigDecimal totalAmount;
     private BigDecimal paidAmount;
     private BigDecimal openAmount;
+    private BigDecimal interestAmount;
+    private BigDecimal fineAmount;
     private Long expirationDate;
     private Long closeDate;
     private String status;

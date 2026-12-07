@@ -9,6 +9,7 @@ import com.cainanbt.softwares.controleja.entities.InstallmentPlan;
 import com.cainanbt.softwares.controleja.entities.Invoices;
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
 import com.cainanbt.softwares.controleja.entities.Transactions;
+import com.cainanbt.softwares.controleja.entities.TransactionAmounts;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.entities.Vehicle;
 import com.cainanbt.softwares.controleja.enums.AccountType;
@@ -29,6 +30,8 @@ import com.cainanbt.softwares.controleja.services.TransactionService;
 import com.cainanbt.softwares.controleja.services.VehicleService;
 import com.cainanbt.softwares.controleja.services.entitlements.EntitlementMutationGuard;
 import com.cainanbt.softwares.controleja.services.invoices.InvoiceDateService;
+import com.cainanbt.softwares.controleja.services.invoices.InvoiceTotalsCalculator;
+import com.cainanbt.softwares.controleja.services.transactions.TransactionComposition;
 import com.cainanbt.softwares.controleja.services.processors.TransactionHelper;
 import com.cainanbt.softwares.controleja.services.processors.TransactionProcessor;
 import com.cainanbt.softwares.controleja.services.processors.TransactionProcessorFactory;
@@ -95,9 +98,13 @@ public class TransactionServiceImpl implements TransactionService {
     @Transactional
     public Transactions createTransaction(TransactionDTO dto) {
         Users user = SecurityContextUtils.getCurrentUser();
-        if (dto.getType() == TransactionType.PAGAMENTO_FATURA) {
-            invoicesService.lockPaymentsForUser(user.getId());
+        TransactionComposition.validateType(dto.getType(), dto);
+        TransactionAmounts composition = TransactionComposition.resolveAmounts(dto, null, null);
+        if (composition != null) {
+            dto.setOriginalAmount(composition.originalAmount());
+            dto.setAmount(composition.effectiveAmount());
         }
+        invoicesService.lockPaymentsForUser(user.getId());
         entitlementGuard.reconcileForMutation(user);
         Accounts account = accountsService.findById(dto.getAccountId())
                 .orElseThrow(() -> new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.ACCOUNT_NOT_FOUND));
@@ -127,6 +134,13 @@ public class TransactionServiceImpl implements TransactionService {
 
         // Salva a transação atual e a regra de recorrência
         Transactions savedTransaction = processor.process(dto, account, category, user);
+        if (dto.getItems() != null) {
+            BigDecimal original = dto.getOriginalAmount() == null ? dto.getAmount() : dto.getOriginalAmount();
+            TransactionComposition.applyItems(savedTransaction, dto.getItems(), original);
+            if (account.getType() != AccountType.CREDIT_CARD && dto.getInstallments() != null && dto.getInstallments() > 1) {
+                savedTransaction.setItemsBaseAmount(original);
+            }
+        }
 
         if (VehicleTransactionRules.isRefuel(savedTransaction)) {
             odometerTimelineService.recalculateCurrentOdometer(savedTransaction.getVehicle());
@@ -208,6 +222,7 @@ public class TransactionServiceImpl implements TransactionService {
     @Transactional
     public TransactionResponseDTO updateTransactionDTO(UUID id, TransactionDTO dto, OperationScope operationScope) {
         Users currentUser = SecurityContextUtils.getCurrentUser();
+        invoicesService.lockPaymentsForUser(currentUser.getId());
         Optional<Invoices> invOpt = invoicesService.findById(id);
 
         if (invOpt.isPresent()) {
@@ -227,6 +242,7 @@ public class TransactionServiceImpl implements TransactionService {
 
         Transactions current = findByIdOrThrow(id);
         validateTransactionOwner(current, currentUser);
+        TransactionComposition.validateType(dto.getType() == null ? current.getType() : dto.getType(), dto);
         List<InstallmentPlan> installments = installmentPlanService.findByPurchaseId(current.getId());
         if (current.getAccount().getType() == AccountType.CREDIT_CARD && !installments.isEmpty()) {
             return updateCreditCardInstallments(current, installments, dto, scope, null);
@@ -284,6 +300,11 @@ public class TransactionServiceImpl implements TransactionService {
     private TransactionResponseDTO toDetailedDTOWithSeriesInfo(Transactions transaction) {
         TransactionResponseDTO dto = TransactionResponseDTO.toDetailedDTO(transaction);
         applyStandardInstallmentSeriesInfo(dto, transaction);
+        if (dto.getInstallmentSeriesId() != null && transaction.getParentTransaction() != null) {
+            Transactions parent = transaction.getParentTransaction();
+            dto.setItems(parent.getItems());
+            dto.setItemsBaseAmount(parent.getItemsBaseAmount());
+        }
         return dto;
     }
 
@@ -312,7 +333,8 @@ public class TransactionServiceImpl implements TransactionService {
     private boolean shouldUseStandardInstallmentSeriesUpdate(Transactions current, TransactionDTO dto, OperationScope scope) {
         return scope == OperationScope.ALL
                 || hasStandardInstallmentPaidChange(current, dto)
-                || hasStandardInstallmentNonPaidChange(current, dto);
+                || hasStandardInstallmentNonPaidChange(current, dto)
+                || TransactionComposition.hasAmounts(dto) || dto.getItems() != null;
     }
 
     private boolean hasStandardInstallmentPaidChange(Transactions current, TransactionDTO dto) {
@@ -331,7 +353,7 @@ public class TransactionServiceImpl implements TransactionService {
     private boolean hasStandardInstallmentNonDateChange(Transactions current, TransactionDTO dto, Integer totalInstallments) {
         return (dto.getName() != null && !Objects.equals(removeInstallmentSuffix(dto.getName()), removeInstallmentSuffix(current.getName())))
                 || (dto.getDescription() != null && !Objects.equals(normalizeText(dto.getDescription()), normalizeText(current.getDescription())))
-                || (dto.getAmount() != null && current.getAmount() != null && dto.getAmount().compareTo(current.getAmount()) != 0)
+                || hasStandardInstallmentBaseChange(current, dto)
                 || (dto.getType() != null && dto.getType() != current.getType())
                 || (dto.getAccountId() != null && (current.getAccount() == null || !dto.getAccountId().equals(current.getAccount().getId())))
                 || (dto.getCategoryId() != null && (current.getCategory() == null || !dto.getCategoryId().equals(current.getCategory().getId())))
@@ -339,6 +361,16 @@ public class TransactionServiceImpl implements TransactionService {
                 || (dto.getIsFixed() != null && !Objects.equals(dto.getIsFixed(), current.getFixed()))
                 || dto.getRecurrenceFrequency() != null
                 || dto.getRecurrenceEndDate() != null;
+    }
+
+    private boolean hasStandardInstallmentBaseChange(Transactions current, TransactionDTO dto) {
+        if (Boolean.FALSE.equals(dto.getPaid()) && current.getPreviousSettlement() != null) {
+            return false;
+        }
+        if (TransactionComposition.hasAmounts(dto)) {
+            return dto.getOriginalAmount() != null && dto.getOriginalAmount().compareTo(TransactionComposition.base(current)) != 0;
+        }
+        return dto.getAmount() != null && current.getAmount() != null && dto.getAmount().compareTo(current.getAmount()) != 0;
     }
 
     private TransactionResponseDTO updateStandardInstallmentSeries(
@@ -356,9 +388,15 @@ public class TransactionServiceImpl implements TransactionService {
         boolean paidChanged = hasStandardInstallmentPaidChange(reference, dto);
         boolean dateChanged = hasStandardInstallmentDateChange(reference, dto);
         int totalInstallments = resolveTotalInstallments(reference);
+        Transactions purchase = reference.getParentTransaction() == null ? reference : reference.getParentTransaction();
+        BigDecimal seriesBaseBefore = series.stream().map(TransactionComposition::base)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         boolean nonDateChanged = hasStandardInstallmentNonDateChange(reference, dto, totalInstallments);
         boolean nonPaidChanged = dateChanged || nonDateChanged;
         validateSupportedStandardInstallmentSeriesUpdate(reference, dto, scope, paidChanged, dateChanged, nonDateChanged, nonPaidChanged);
+        if (TransactionComposition.hasAmounts(dto) && scope != OperationScope.ONLY_THIS) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Ajuste o valor de uma parcela por vez.");
+        }
 
         List<Transactions> scoped = paidChanged
                 ? selectStandardInstallmentsForScope(series, OperationScope.ONLY_THIS, reference)
@@ -401,10 +439,8 @@ public class TransactionServiceImpl implements TransactionService {
             if (dto.getType() != null) {
                 tx.setType(dto.getType());
             }
-            if (dto.getAmount() != null) {
-                tx.setAmount(dto.getAmount());
-            }
-            if (dto.getDate() != null) {
+            boolean settlementReopened = applySettlementComposition(tx, dto, wasPaid);
+            if (dto.getDate() != null && !settlementReopened) {
                 int monthsToAdd = resolveInstallmentNumber(tx) - referenceInstallment;
                 tx.setDate(recalculateInstallmentDate(dto.getDate(), monthsToAdd, targetDay));
             }
@@ -430,6 +466,16 @@ public class TransactionServiceImpl implements TransactionService {
                 applyTransactionBalance(tx.getAccount(), tx.getType(), tx.getAmount());
             }
             tx.setUpdatedAt(dateNow);
+        }
+
+        if (dto.getItems() != null || purchase.getItems() != null) {
+            BigDecimal seriesBaseAfter = series.stream().map(TransactionComposition::base)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal itemsBase = purchase.getItemsBaseAmount() == null ? seriesBaseAfter
+                    : purchase.getItemsBaseAmount().add(seriesBaseAfter.subtract(seriesBaseBefore));
+            TransactionComposition.applyItems(purchase, dto.getItems(), itemsBase);
+            purchase.setItemsBaseAmount(itemsBase);
+            purchase.setUpdatedAt(dateNow);
         }
 
         repository.saveAll(scoped);
@@ -458,8 +504,7 @@ public class TransactionServiceImpl implements TransactionService {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Alteração de pagamento em parcelas comuns deve ser feita somente na parcela selecionada.");
         }
         boolean allowedSettlementDateChange = paidChanged
-                && Boolean.FALSE.equals(reference.getPaid())
-                && Boolean.TRUE.equals(dto.getPaid())
+                && (Boolean.TRUE.equals(dto.getPaid()) || reference.getPreviousSettlement() != null)
                 && scope == OperationScope.ONLY_THIS
                 && dateChanged
                 && !nonDateChanged;
@@ -480,6 +525,33 @@ public class TransactionServiceImpl implements TransactionService {
         if (scope == OperationScope.ONLY_THIS) {
             return;
         }
+    }
+
+    private boolean applySettlementComposition(Transactions transaction, TransactionDTO dto, boolean wasPaid) {
+        if (!TransactionComposition.supports(transaction.getType())) {
+            if (dto.getAmount() != null) transaction.setAmount(dto.getAmount());
+            return false;
+        }
+        if (wasPaid && Boolean.FALSE.equals(dto.getPaid()) && transaction.getPreviousSettlement() != null) {
+            Transactions.SettlementSnapshot previous = transaction.getPreviousSettlement();
+            transaction.setAmount(previous.amount());
+            transaction.setAmounts(previous.amounts());
+            transaction.setDate(previous.date());
+            transaction.setPreviousSettlement(null);
+            return true;
+        }
+        if (!wasPaid && Boolean.TRUE.equals(dto.getPaid()) && transaction.getAccount().getType() != AccountType.CREDIT_CARD) {
+            transaction.setPreviousSettlement(new Transactions.SettlementSnapshot(
+                    transaction.getAmount(), transaction.getAmounts(), transaction.getDate()));
+        }
+        TransactionAmounts amounts = TransactionComposition.resolveAmounts(dto, transaction.getAmounts(), transaction.getAmount());
+        transaction.setAmounts(amounts);
+        if (amounts != null) {
+            transaction.setAmount(amounts.effectiveAmount());
+        } else if (dto.getAmount() != null) {
+            transaction.setAmount(dto.getAmount());
+        }
+        return false;
     }
 
     private boolean requestsStandardInstallmentConditionChange(TransactionDTO dto, Transactions reference) {
@@ -580,6 +652,9 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     private TransactionResponseDTO updateCreditCardInstallments(InstallmentPlan reference, TransactionDTO dto, OperationScope scope) {
+        if (InvoiceTotalsCalculator.isChargeItem(reference)) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Altere os encargos pelo pagamento da fatura.");
+        }
         if (reference.getPurchaseId() == null) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Parcela sem compra vinculada.");
         }
@@ -604,6 +679,14 @@ public class TransactionServiceImpl implements TransactionService {
         boolean ownsInstallment = installments.stream().anyMatch(inst -> inst.getUser() != null && inst.getUser().getId().equals(currentUser.getId()));
         if (!ownsPurchase && !ownsInstallment) {
             throw new BadRequestException(ConstsMessages.ACCESS_DENIED_TITLE, ConstsMessages.NO_PERMISSION_TRANSACTION);
+        }
+
+        TransactionComposition.validateType(dto.getType() == null ? TransactionType.DESPESA : dto.getType(), dto);
+        if (dto.getItems() != null && !ownsPurchase) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Itens só podem ser associados à compra original.");
+        }
+        if (TransactionComposition.hasAmounts(dto) && scope != OperationScope.ONLY_THIS) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Ajuste o valor de uma parcela por vez.");
         }
 
         List<InstallmentPlan> activeInstallments = installments.stream()
@@ -631,6 +714,18 @@ public class TransactionServiceImpl implements TransactionService {
         if (dto.getInstallments() != null && dto.getInstallments() != currentInstallmentCount) {
             if (scope != OperationScope.ALL) {
                 throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Alteração da quantidade de parcelas só pode ser aplicada ao lançamento inteiro.");
+            }
+            if (!ownsPurchase) {
+                throw new BadRequestException(ConstsMessages.ERROR_TITLE, "A compra original é necessária para alterar o parcelamento.");
+            }
+            if (activeInstallments.stream().map(InstallmentPlan::getAmounts).filter(Objects::nonNull)
+                    .anyMatch(TransactionAmounts::hasAdjustments)) {
+                throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Remova a composição de valores antes de alterar a quantidade de parcelas.");
+            }
+            activeInstallments.forEach(item -> item.setAmounts(null));
+            purchase.setAmounts(null);
+            if (dto.getItems() != null) {
+                TransactionComposition.applyItems(purchase, dto.getItems(), TransactionComposition.base(purchase));
             }
             List<InstallmentPlan> lockedInstallments = installmentPlanService.findByPurchaseIdForUpdate(purchase.getId());
             Transactions lockedPurchase = purchase;
@@ -660,18 +755,24 @@ public class TransactionServiceImpl implements TransactionService {
         int referenceInstallment = reference != null
                 ? reference.getCurrentInstallment()
                 : activeInstallments.get(0).getCurrentInstallment();
-        boolean amountChangeRequested = dto.getAmount() != null
-                && (reference == null || dto.getAmount().compareTo(reference.getAmount()) != 0);
+        boolean amountChangeRequested = TransactionComposition.hasAmounts(dto) || (dto.getAmount() != null
+                && (reference == null || dto.getAmount().compareTo(reference.getAmount()) != 0));
 
         for (InstallmentPlan inst : scopedInstallments) {
             BigDecimal oldAmount = inst.getAmount();
             boolean changed = false;
 
-            if (amountChangeRequested && dto.getAmount().compareTo(oldAmount) != 0) {
-                inst.setAmount(dto.getAmount());
-                changed = true;
-
-                applyInvoiceDelta(invoicesToUpdate, inst.getInvoices(), dto.getAmount().subtract(oldAmount), dateNow);
+            if (amountChangeRequested) {
+                TransactionAmounts amounts = TransactionComposition.resolveAmounts(dto, inst.getAmounts(), oldAmount);
+                BigDecimal newAmount = amounts == null ? dto.getAmount() : amounts.effectiveAmount();
+                if (!Objects.equals(inst.getAmounts(), amounts) || newAmount.compareTo(oldAmount) != 0) {
+                    inst.setAmounts(amounts);
+                    inst.setAmount(newAmount);
+                    changed = true;
+                }
+                if (newAmount.compareTo(oldAmount) != 0) {
+                    applyInvoiceDelta(invoicesToUpdate, inst.getInvoices(), newAmount.subtract(oldAmount), dateNow);
+                }
             }
             if (dto.getName() != null) {
                 inst.setName(buildInstallmentName(dto.getName(), inst));
@@ -715,7 +816,9 @@ public class TransactionServiceImpl implements TransactionService {
                         .map(InstallmentPlan::getAmount)
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 purchase.setAmount(activeTotal);
+                purchase.setAmounts(aggregateInstallmentAmounts(installments));
             }
+            TransactionComposition.applyItems(purchase, dto.getItems(), TransactionComposition.base(purchase));
             if (scope == OperationScope.ALL && !installmentsToUpdate.isEmpty() && dto.getName() != null)
                 purchase.setName(dto.getName());
             if (!installmentsToUpdate.isEmpty() && dto.getDescription() != null)
@@ -733,7 +836,7 @@ public class TransactionServiceImpl implements TransactionService {
             if (dto.getDate() != null) {
                 purchase.setDate(dto.getDate());
             }
-            if (!installmentsToUpdate.isEmpty() || dto.getDate() != null) {
+            if (!installmentsToUpdate.isEmpty() || dto.getDate() != null || dto.getItems() != null) {
                 purchase.setUpdatedAt(dateNow);
                 purchase = repository.save(purchase);
             }
@@ -747,7 +850,36 @@ public class TransactionServiceImpl implements TransactionService {
             return TransactionResponseDTO.toDetailedDTO(purchase);
         }
 
-        return buildInstallmentResponse(installmentsToUpdate.stream().findFirst().orElse(installments.get(0)));
+        TransactionResponseDTO response = buildInstallmentResponse(
+                installmentsToUpdate.stream().findFirst().orElse(reference == null ? installments.get(0) : reference));
+        if (purchase != null) {
+            response.setItems(purchase.getItems());
+            response.setItemsBaseAmount(TransactionComposition.base(purchase));
+        }
+        return response;
+    }
+
+    private TransactionAmounts aggregateInstallmentAmounts(List<InstallmentPlan> installments) {
+        List<InstallmentPlan> active = installments.stream().filter(item -> item.getDeletedAt() == null).toList();
+        if (active.stream().noneMatch(item -> item.getAmounts() != null)) return null;
+        BigDecimal original = BigDecimal.ZERO;
+        BigDecimal interest = BigDecimal.ZERO;
+        BigDecimal fine = BigDecimal.ZERO;
+        BigDecimal surcharge = BigDecimal.ZERO;
+        BigDecimal discount = BigDecimal.ZERO;
+        for (InstallmentPlan installment : active) {
+            TransactionAmounts amounts = installment.getAmounts();
+            if (amounts == null) {
+                original = original.add(installment.getAmount());
+            } else {
+                original = original.add(amounts.originalAmount());
+                interest = interest.add(amounts.interestAmount());
+                fine = fine.add(amounts.fineAmount());
+                surcharge = surcharge.add(amounts.surchargeAmount());
+                discount = discount.add(amounts.discountAmount());
+            }
+        }
+        return new TransactionAmounts(original, interest, fine, surcharge, discount);
     }
 
     /**
@@ -809,6 +941,11 @@ public class TransactionServiceImpl implements TransactionService {
         RecurrenceFrequency frequency = dto.getRecurrenceFrequency() != null
                 ? dto.getRecurrenceFrequency()
                 : oldRule.getFrequency();
+        TransactionAmounts selectedAmounts = TransactionComposition.resolveAmounts(
+                dto, selectedPurchase.getAmounts(), selectedPurchase.getAmount());
+        BigDecimal newBase = selectedAmounts == null
+                ? (dto.getAmount() == null ? selectedPurchase.getAmount() : dto.getAmount())
+                : selectedAmounts.originalAmount();
 
         oldRule.setEndDate(DateUtils.localDateToEpoch(
                 DateUtils.epochToLocalDate(selectedOriginalDate).minusDays(1)
@@ -820,7 +957,7 @@ public class TransactionServiceImpl implements TransactionService {
                 .id(ID.generate())
                 .name(dto.getName() != null ? dto.getName() : selectedPurchase.getName())
                 .description(dto.getDescription() != null ? dto.getDescription() : selectedPurchase.getDescription())
-                .baseAmount(dto.getAmount() != null ? dto.getAmount() : selectedPurchase.getAmount())
+                .baseAmount(newBase)
                 .type(dto.getType() != null ? dto.getType() : selectedPurchase.getType())
                 .frequency(frequency)
                 .startDate(newSeriesStart)
@@ -850,9 +987,18 @@ public class TransactionServiceImpl implements TransactionService {
             List<InstallmentPlan> purchaseInstallments = installmentsByPurchase.get(purchase.getId());
             for (InstallmentPlan installment : purchaseInstallments) {
                 BigDecimal oldAmount = installment.getAmount();
-                if (dto.getAmount() != null && dto.getAmount().compareTo(oldAmount) != 0) {
-                    installment.setAmount(dto.getAmount());
-                    applyInvoiceDelta(invoicesToUpdate, installment.getInvoices(), dto.getAmount().subtract(oldAmount), dateNow);
+                if (dto.getAmount() != null) {
+                    TransactionAmounts existing = installment.getAmounts();
+                    TransactionAmounts updated = existing == null ? null : existing.withOriginalAmount(newBase);
+                    BigDecimal updatedAmount = updated == null ? newBase : updated.effectiveAmount();
+                    if (updatedAmount.signum() <= 0) {
+                        throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O valor da série é menor que os descontos de uma ocorrência.");
+                    }
+                    if (updatedAmount.compareTo(oldAmount) != 0) {
+                        installment.setAmount(updatedAmount);
+                        installment.setAmounts(updated);
+                        applyInvoiceDelta(invoicesToUpdate, installment.getInvoices(), updatedAmount.subtract(oldAmount), dateNow);
+                    }
                 }
                 if (dto.getName() != null) {
                     installment.setName(buildInstallmentName(dto.getName(), installment));
@@ -881,6 +1027,9 @@ public class TransactionServiceImpl implements TransactionService {
                     .map(InstallmentPlan::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             purchase.setAmount(purchaseTotal);
+            purchase.setAmounts(aggregateInstallmentAmounts(purchaseInstallments));
+            TransactionComposition.applyItems(purchase, purchase == selectedPurchase ? dto.getItems() : null,
+                    TransactionComposition.base(purchase));
             if (dto.getName() != null) purchase.setName(dto.getName());
             if (dto.getDescription() != null) purchase.setDescription(dto.getDescription());
             if (dto.getType() != null) purchase.setType(dto.getType());
@@ -1374,15 +1523,17 @@ public class TransactionServiceImpl implements TransactionService {
 
     private void validateEditableInstallments(List<InstallmentPlan> installments) {
         for (InstallmentPlan inst : installments) {
-            Invoices invoice = inst.getInvoices();
-            if (Boolean.TRUE.equals(inst.getPaid())
-                    || invoice == null
-                    || Boolean.TRUE.equals(invoice.getPaid())
-                    || Boolean.FALSE.equals(invoice.getEnabled())
-                    || invoice.getDeletedAt() != null) {
+            if (!isEditableInstallment(inst)) {
                 throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Não é possível alterar parcela vinculada a fatura paga, fechada ou bloqueada.");
             }
         }
+    }
+
+    private boolean isEditableInstallment(InstallmentPlan installment) {
+        Invoices invoice = installment.getInvoices();
+        return !Boolean.TRUE.equals(installment.getPaid()) && invoice != null
+                && !Boolean.TRUE.equals(invoice.getPaid()) && !Boolean.FALSE.equals(invoice.getEnabled())
+                && invoice.getDeletedAt() == null;
     }
 
     private CreditCard resolveTargetCard(TransactionDTO dto, Transactions purchase, List<InstallmentPlan> installments) {
@@ -1488,6 +1639,7 @@ public class TransactionServiceImpl implements TransactionService {
         response.setId(installment.getId());
         response.setName(installment.getName());
         response.setAmount(installment.getAmount());
+        response.applyAmounts(installment.getAmounts(), installment.getAmount());
         response.setDate(installment.getDate());
         response.setPaid(installment.getPaid());
         response.setType(TransactionType.valueOf(installment.getType()));
@@ -1563,20 +1715,32 @@ public class TransactionServiceImpl implements TransactionService {
     @Transactional
     public void softDelete(UUID id, OperationScope operationScope) {
         OperationScope scope = normalizeScope(operationScope);
+        Users authenticated = SecurityContextUtils.getCurrentUser();
+        invoicesService.lockPaymentsForUser(authenticated.getId());
         Optional<InstallmentPlan> instOpt = installmentPlanService.findById(id);
 
         if (instOpt.isPresent()) {
             InstallmentPlan inst = instOpt.get();
-            Users currentUser = SecurityContextUtils.getCurrentUser();
+            if (InvoiceTotalsCalculator.isChargeItem(inst)) {
+                throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Cancele o pagamento da fatura para remover esses encargos.");
+            }
+            Users currentUser = authenticated;
             if (inst.getUser() == null || !inst.getUser().getId().equals(currentUser.getId())) {
                 throw new BadRequestException(ConstsMessages.ACCESS_DENIED_TITLE, ConstsMessages.NO_PERMISSION_TRANSACTION);
             }
-            deleteScopedInstallments(inst, scope, DateUtils.getEpochNow());
+            long dateNow = DateUtils.getEpochNow();
+            Transactions purchase = repository.findById(inst.getPurchaseId()).orElse(null);
+            if (scope == OperationScope.FROM_THIS_FORWARD && purchase != null
+                    && purchase.getRecurrenceRule() != null) {
+                deleteRecurringInvoicePurchases(inst, purchase, currentUser, dateNow);
+                return;
+            }
+            deleteScopedInstallments(inst, scope, dateNow, purchase);
             return;
         }
 
         Transactions transaction = findByIdOrThrow(id);
-        Users currentUser = SecurityContextUtils.getCurrentUser();
+        Users currentUser = authenticated;
         long dateNow = DateUtils.getEpochNow();
 
         if (!transaction.getUser().getId().equals(currentUser.getId())) {
@@ -1696,7 +1860,47 @@ public class TransactionServiceImpl implements TransactionService {
         repository.saveAll(scoped);
     }
 
-    private void deleteScopedInstallments(InstallmentPlan reference, OperationScope scope, long dateNow) {
+    private void deleteRecurringInvoicePurchases(InstallmentPlan reference, Transactions purchase, Users user, long now) {
+        validateTransactionOwner(purchase, user);
+        if (isInvoiceClosed(reference.getInvoices(), now)) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Não é possível excluir lançamento de uma fatura fechada.");
+        }
+        RecurrenceRule rule = recurrenceRuleService.findByIdForUpdateOrThrow(purchase.getRecurrenceRule().getId());
+        List<Transactions> future = repository.findFutureUnpaidByRuleId(rule.getId(), purchase.getDate());
+
+        deleteScopedInstallments(reference, OperationScope.FROM_THIS_FORWARD, now, purchase);
+        for (Transactions projected : future) {
+            if (projected.getId().equals(purchase.getId())) {
+                continue;
+            }
+            validateTransactionOwner(projected, user);
+            List<InstallmentPlan> active = installmentPlanService.findByPurchaseId(projected.getId()).stream()
+                    .filter(item -> item.getDeletedAt() == null)
+                    .toList();
+            List<InstallmentPlan> editable = active.stream()
+                    .filter(item -> isCanonicalPurchaseInstallment(item, projected))
+                    .filter(this::isEditableInstallment)
+                    .filter(item -> !isInvoiceClosed(item.getInvoices(), now))
+                    .toList();
+            if (!editable.isEmpty()) {
+                // Projetar cobranças futuras não reserva limite do cartão.
+                deleteInvoiceInstallments(active, editable, OperationScope.ONLY_THIS, now, projected, false);
+            }
+        }
+        rule.setStatus(RuleStatus.CANCELED);
+        rule.setUpdatedAt(now);
+        recurrenceRuleService.save(rule);
+    }
+
+    private boolean isInvoiceClosed(Invoices invoice, long now) {
+        if (invoice == null || invoice.getCreditCard() == null || invoice.getMonth() == null || invoice.getYear() == null) {
+            return false;
+        }
+        LocalDate closeDate = invoiceDateService.calculateCloseDate(invoice.getCreditCard(), invoice.getMonth(), invoice.getYear());
+        return closeDate != null && !DateUtils.epochToLocalDate(now).isBefore(closeDate);
+    }
+
+    private void deleteScopedInstallments(InstallmentPlan reference, OperationScope scope, long dateNow, Transactions purchase) {
         List<InstallmentPlan> installments = installmentPlanService.findByPurchaseId(reference.getPurchaseId()).stream()
                 .filter(inst -> inst.getDeletedAt() == null)
                 .sorted((a, b) -> a.getCurrentInstallment().compareTo(b.getCurrentInstallment()))
@@ -1706,13 +1910,31 @@ public class TransactionServiceImpl implements TransactionService {
         }
         List<InstallmentPlan> scopedInstallments = selectInstallmentsForScope(installments, scope, reference);
         validateEditableInstallments(scopedInstallments);
+        boolean adjustLimit = purchase == null || purchase.getRecurrenceRule() == null
+                || isOriginalCardCharge(purchase, reference);
+        deleteInvoiceInstallments(installments, scopedInstallments, scope, dateNow, purchase, adjustLimit);
+    }
 
+    private boolean isOriginalCardCharge(Transactions purchase, InstallmentPlan reference) {
+        RecurrenceRule rule = purchase.getRecurrenceRule();
+        // O cadastro cria a regra e a parcela com o mesmo instante. Projeções
+        // podem ganhar creditCard em edições sem reservar o valor integral.
+        return purchase.getCreditCard() != null && reference.getCreatedAt() != null
+                && reference.getCreatedAt().equals(rule.getCreatedAt())
+                && Objects.equals(purchase.getDate(), rule.getStartDate());
+    }
+
+    private void deleteInvoiceInstallments(List<InstallmentPlan> installments, List<InstallmentPlan> scopedInstallments,
+                                           OperationScope scope, long dateNow, Transactions purchase, boolean adjustLimit) {
         Map<UUID, Invoices> invoicesToUpdate = new HashMap<>();
         Map<UUID, CreditCard> cardsToUpdate = new HashMap<>();
         for (InstallmentPlan inst : scopedInstallments) {
             inst.setDeletedAt(dateNow);
             inst.setUpdatedAt(dateNow);
             applyInvoiceDelta(invoicesToUpdate, inst.getInvoices(), inst.getAmount().negate(), dateNow);
+            if (!adjustLimit) {
+                continue;
+            }
             if (inst.getInvoices().getCreditCard() != null && inst.getAmount() != null && inst.getAmount().compareTo(BigDecimal.ZERO) > 0) {
                 CreditCard card = inst.getInvoices().getCreditCard();
                 card.restoreLimit(inst.getAmount());
@@ -1732,14 +1954,15 @@ public class TransactionServiceImpl implements TransactionService {
                 .filter(inst -> inst.getDeletedAt() == null)
                 .map(InstallmentPlan::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        repository.findById(reference.getPurchaseId()).ifPresent(purchase -> {
+        if (purchase != null) {
             purchase.setAmount(remainingTotal);
+            purchase.setAmounts(aggregateInstallmentAmounts(installments));
             purchase.setUpdatedAt(dateNow);
             if (scope == OperationScope.ALL || remainingTotal.compareTo(BigDecimal.ZERO) == 0) {
                 purchase.setDeletedAt(dateNow);
             }
             repository.save(purchase);
-        });
+        }
     }
 
     @Override
@@ -1792,6 +2015,7 @@ public class TransactionServiceImpl implements TransactionService {
         if (transaction.getType() == TransactionType.PAGAMENTO_FATURA || dto.getType() == TransactionType.PAGAMENTO_FATURA) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.INVOICE_PAYMENT_EDIT_BLOCKED);
         }
+        TransactionComposition.validateType(dto.getType() == null ? transaction.getType() : dto.getType(), dto);
         validateCommonTransactionStructuralConditionUnchanged(transaction, dto);
 
         boolean recurringTransaction = transaction.getRecurrenceRule() != null;
@@ -1820,12 +2044,10 @@ public class TransactionServiceImpl implements TransactionService {
         if (dto.getDescription() != null) transaction.setDescription(dto.getDescription());
         if (dto.getType() != null) transaction.setType(dto.getType());
 
-        if (dto.getAmount() != null) {
-            transaction.setAmount(dto.getAmount());
-        }
-
-        if (dto.getDate() != null) transaction.setDate(dto.getDate());
+        boolean settlementReopened = applySettlementComposition(transaction, dto, wasPaid);
+        if (dto.getDate() != null && !settlementReopened) transaction.setDate(dto.getDate());
         if (dto.getPaid() != null) transaction.setPaid(dto.getPaid());
+        TransactionComposition.applyItems(transaction, dto.getItems(), TransactionComposition.base(transaction));
 
         // Controle para saber se precisamos projetar no final da função
         boolean transformToFixed = false;
@@ -2029,7 +2251,7 @@ public class TransactionServiceImpl implements TransactionService {
 
         if (dto.getName() != null) rule.setName(dto.getName());
         if (dto.getDescription() != null) rule.setDescription(dto.getDescription());
-        if (dto.getAmount() != null) rule.setBaseAmount(dto.getAmount());
+        if (dto.getAmount() != null || TransactionComposition.hasAmounts(dto)) rule.setBaseAmount(TransactionComposition.base(transaction));
         if (dto.getType() != null) rule.setType(dto.getType());
         rule.setAccount(account);
         rule.setCategory(category);
@@ -2046,7 +2268,19 @@ public class TransactionServiceImpl implements TransactionService {
             if (dto.getName() != null) tx.setName(dto.getName());
             if (dto.getDescription() != null) tx.setDescription(dto.getDescription());
             if (dto.getType() != null) tx.setType(dto.getType());
-            if (dto.getAmount() != null) tx.setAmount(dto.getAmount());
+            if ((dto.getAmount() != null || TransactionComposition.hasAmounts(dto)) && !tx.getId().equals(transaction.getId())) {
+                TransactionAmounts amounts = tx.getAmounts();
+                if (amounts == null) {
+                    tx.setAmount(rule.getBaseAmount());
+                } else {
+                    TransactionAmounts updated = amounts.withOriginalAmount(rule.getBaseAmount());
+                    if (updated.effectiveAmount().signum() <= 0) {
+                        throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O valor da série é menor que os descontos de uma ocorrência.");
+                    }
+                    tx.setAmounts(updated);
+                    tx.setAmount(updated.effectiveAmount());
+                }
+            }
             tx.setAccount(account);
             tx.setCategory(category);
             tx.setUpdatedAt(dateNow);
@@ -2186,7 +2420,7 @@ public class TransactionServiceImpl implements TransactionService {
                 .id(ID.generate())
                 .name(dto.getName() != null ? dto.getName() : transaction.getName())
                 .description(dto.getDescription() != null ? dto.getDescription() : transaction.getDescription())
-                .baseAmount(dto.getAmount() != null ? dto.getAmount() : transaction.getAmount())
+                .baseAmount(TransactionComposition.base(transaction))
                 .type(dto.getType() != null ? dto.getType() : transaction.getType())
                 .frequency(dto.getRecurrenceFrequency() != null ? dto.getRecurrenceFrequency() : oldRule.getFrequency())
                 .startDate(transaction.getDate())
@@ -2334,9 +2568,12 @@ public class TransactionServiceImpl implements TransactionService {
 
     @Override
     @Transactional
-    public void generateProjectionsByRuleId(UUID ruleId, LocalDate limitDate) {
-        RecurrenceRule rule = recurrenceRuleService.findByIdOrThrow(ruleId);
-        generateProjectionsForRule(rule, limitDate);
+    public void generateProjectionsByRuleId(UUID ruleId, UUID userId, LocalDate limitDate) {
+        invoicesService.lockPaymentsForUser(userId);
+        RecurrenceRule rule = recurrenceRuleService.findByIdForUpdateOrThrow(ruleId);
+        if (rule.getStatus() == RuleStatus.ACTIVE) {
+            generateProjectionsForRule(rule, limitDate);
+        }
     }
 
     @Override
@@ -2352,7 +2589,9 @@ public class TransactionServiceImpl implements TransactionService {
         if (rule.getAccount().getType() == AccountType.CREDIT_CARD) {
             entitlementGuard.requireAvailable(creditCardService.findByAccountId(rule.getAccount().getId()));
         }
-        Long maxDateEpoch = repository.findMaxDateByRuleId(rule.getId());
+        Long maxDateEpoch = rule.getAccount().getType() == AccountType.CREDIT_CARD
+                ? repository.findMaxProjectedCreditCardDate(rule.getId())
+                : repository.findMaxDateByRuleId(rule.getId());
         LocalDate nextDate = (maxDateEpoch != null) ? calculateNextDate(DateUtils.epochToLocalDate(maxDateEpoch), rule.getFrequency()) : DateUtils.epochToLocalDate(rule.getStartDate());
         long endDateEpoch = rule.getEndDate() != null ? rule.getEndDate() : Long.MAX_VALUE;
 

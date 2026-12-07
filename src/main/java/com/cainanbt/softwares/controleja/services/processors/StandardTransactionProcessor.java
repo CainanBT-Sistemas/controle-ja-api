@@ -5,11 +5,13 @@ import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Category;
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
 import com.cainanbt.softwares.controleja.entities.Transactions;
+import com.cainanbt.softwares.controleja.entities.TransactionAmounts;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.AccountType;
 import com.cainanbt.softwares.controleja.enums.TransactionType;
 import com.cainanbt.softwares.controleja.repositories.TransactionRepository;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
+import com.cainanbt.softwares.controleja.services.transactions.TransactionComposition;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -48,6 +50,7 @@ public class StandardTransactionProcessor implements TransactionProcessor {
 
         // CENÁRIO 2: Financiamento / Carnê
         if (parcelas > 1) {
+            TransactionAmounts amounts = TransactionComposition.resolveAmounts(dto, null, null);
             BigDecimal valorParcela = dto.getAmount().divide(BigDecimal.valueOf(parcelas), 2, RoundingMode.DOWN);
             BigDecimal diferenca = dto.getAmount().subtract(valorParcela.multiply(BigDecimal.valueOf(parcelas)));
 
@@ -56,12 +59,14 @@ public class StandardTransactionProcessor implements TransactionProcessor {
 
             for (int i = 0; i < parcelas; i++) {
                 BigDecimal valorDestaParcela = (i == 0) ? valorParcela.add(diferenca) : valorParcela;
+                TransactionAmounts portion = TransactionComposition.split(amounts, i, parcelas);
                 long dataDestaParcela = DateUtils.localDateTimeToEpoch(dataCompra.plusMonths(i));
                 String nomeParcela = dto.getName() + " (" + (i + 1) + "/" + parcelas + ")";
 
                 Transactions tx = helper.createBaseTransactionBuilder(dto, account, category, user)
                         .name(nomeParcela)
-                        .amount(valorDestaParcela)
+                        .amount(portion == null ? valorDestaParcela : portion.effectiveAmount())
+                        .amounts(portion)
                         .date(dataDestaParcela)
                         .paid(i == 0 ? dto.getPaid() : false)
                         .fixed(false)

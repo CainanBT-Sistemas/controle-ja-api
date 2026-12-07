@@ -3,6 +3,7 @@ package com.cainanbt.softwares.controleja.controller;
 import com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardFullSummaryDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.FinancialSummaryDTO;
+import com.cainanbt.softwares.controleja.dtos.responses.TransactionResponseDTO;
 import com.cainanbt.softwares.controleja.services.DashboardService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +22,11 @@ public class DashboardController {
 
     public DashboardController(DashboardService service) {
         this.service = service;
+    }
+
+    @GetMapping("/transaction-details")
+    public ResponseEntity<List<TransactionResponseDTO>> getTransactionDetails(@RequestParam Long start, @RequestParam Long end) {
+        return ResponseEntity.ok(service.getTransactionDetails(start, end));
     }
 
     /**

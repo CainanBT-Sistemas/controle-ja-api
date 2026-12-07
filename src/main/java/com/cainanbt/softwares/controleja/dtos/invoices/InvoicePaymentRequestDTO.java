@@ -1,6 +1,7 @@
 package com.cainanbt.softwares.controleja.dtos.invoices;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
@@ -15,6 +16,14 @@ public class InvoicePaymentRequestDTO {
     @NotNull(message = "O valor do pagamento é obrigatório")
     @DecimalMin(value = "0.01", message = "O valor do pagamento deve ser maior que zero")
     private BigDecimal amount;
+
+    @DecimalMin(value = "0.00", message = "Os juros da fatura não podem ser negativos")
+    @Digits(integer = 36, fraction = 2, message = "Informe os juros da fatura com até duas casas decimais")
+    private BigDecimal interestAmount;
+
+    @DecimalMin(value = "0.00", message = "A multa da fatura não pode ser negativa")
+    @Digits(integer = 36, fraction = 2, message = "Informe a multa da fatura com até duas casas decimais")
+    private BigDecimal fineAmount;
 
     private Long paymentDate;
     private String notes;

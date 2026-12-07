@@ -1,6 +1,7 @@
 package com.cainanbt.softwares.controleja.services.processors;
 
 import com.cainanbt.softwares.controleja.dtos.TransactionDTO;
+import com.cainanbt.softwares.controleja.services.transactions.TransactionComposition;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Category;
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
@@ -44,6 +45,7 @@ public class TransactionHelper {
                 .description(safeDescription)
                 .type(dto.getType())
                 .amount(dto.getAmount())
+                .amounts(TransactionComposition.resolveAmounts(dto, null, null))
                 .date(dto.getDate())
                 .paid(dto.getPaid())
                 .fixed(dto.getIsFixed() != null ? dto.getIsFixed() : false)
@@ -70,7 +72,7 @@ public class TransactionHelper {
                 .id(ID.generate())
                 .name(dto.getName())
                 .description(safeDescription)
-                .baseAmount(dto.getAmount())
+                .baseAmount(dto.getOriginalAmount() != null ? dto.getOriginalAmount() : dto.getAmount())
                 .type(transactionType)
                 .frequency(dto.getRecurrenceFrequency())
                 .startDate(dto.getDate())

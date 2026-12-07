@@ -23,6 +23,8 @@ public interface RecurrenceRuleService {
      */
     RecurrenceRule findByIdOrThrow(UUID id);
 
+    RecurrenceRule findByIdForUpdateOrThrow(UUID id);
+
     /**
      * Lista regras ativas de um usuario especifico.
      */

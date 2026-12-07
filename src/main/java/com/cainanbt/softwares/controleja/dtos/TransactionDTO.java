@@ -7,6 +7,8 @@ import com.cainanbt.softwares.controleja.enums.TransactionType;
 import com.cainanbt.softwares.controleja.utils.StrictBigDecimalDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -16,6 +18,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -34,6 +37,19 @@ public class TransactionDTO {
     @NotNull(message = "O valor é obrigatório")
     @DecimalMin(value = "0.01", message = "O valor deve ser maior que zero")
     private BigDecimal amount;
+
+    @DecimalMin("0.01") @Digits(integer = 36, fraction = 2)
+    private BigDecimal originalAmount;
+    @DecimalMin("0.00") @Digits(integer = 36, fraction = 2)
+    private BigDecimal interestAmount;
+    @DecimalMin("0.00") @Digits(integer = 36, fraction = 2)
+    private BigDecimal fineAmount;
+    @DecimalMin("0.00") @Digits(integer = 36, fraction = 2)
+    private BigDecimal surchargeAmount;
+    @DecimalMin("0.00") @Digits(integer = 36, fraction = 2)
+    private BigDecimal discountAmount;
+    @Size(max = 200)
+    private List<@NotNull @Valid TransactionItemDTO> items;
 
     @NotNull(message = "A data é obrigatória")
     private Long date;

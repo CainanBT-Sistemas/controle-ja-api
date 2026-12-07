@@ -89,13 +89,21 @@ public class InvoiceDomainValidator {
         if (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O valor do pagamento deve ser maior que zero.");
         }
+        validateChargeAmount(request.getInterestAmount());
+        validateChargeAmount(request.getFineAmount());
+    }
+
+    private void validateChargeAmount(BigDecimal amount) {
+        if (amount != null && (amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2)) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Juros e multa devem ser valores não negativos, com até duas casas decimais.");
+        }
     }
 
     /**
      * Confirma se a parcela futura pertence ao usuário, ao cartão da fatura atual e ainda está pendente.
      */
     public boolean isAdvanceableFutureInstallment(InstallmentPlan installment, Invoices currentInvoice, Users currentUser) {
-        if (installment.getDeletedAt() != null
+        if (InvoiceTotalsCalculator.isChargeItem(installment) || installment.getDeletedAt() != null
                 || Boolean.TRUE.equals(installment.getPaid())
                 || Boolean.FALSE.equals(installment.getEnabled())) {
             return false;
