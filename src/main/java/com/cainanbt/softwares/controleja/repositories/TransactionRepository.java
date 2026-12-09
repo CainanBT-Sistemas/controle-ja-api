@@ -28,7 +28,7 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
                 + COALESCE(t.amounts.surchargeAmount, 0) - COALESCE(t.amounts.discountAmount, 0)), 0)
             FROM Transactions t
             WHERE t.user.id = :userId AND t.type = com.cainanbt.softwares.controleja.enums.TransactionType.PAGAMENTO_FATURA
-              AND t.paid = true AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL
+              AND t.paid = true AND (t.type <> com.cainanbt.softwares.controleja.enums.TransactionType.RECEITA OR t.trackItemReceipts = false) AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL
               AND t.account.type <> com.cainanbt.softwares.controleja.enums.AccountType.CREDIT_CARD
             """)
     BigDecimal sumInvoiceAdjustments(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
@@ -39,7 +39,7 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
     @Query("SELECT new com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO(COALESCE(parentCategory.name, c.name), SUM(t.amount), COALESCE(parentCategory.color, c.color)) " +
             "FROM Transactions t JOIN t.category c LEFT JOIN c.subCategory parentCategory " +
             "WHERE t.user.id = :userId AND t.type = :type AND t.account.type != com.cainanbt.softwares.controleja.enums.AccountType.CREDIT_CARD " +
-            "AND t.paid = true AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
+            "AND t.paid = true AND (t.type <> com.cainanbt.softwares.controleja.enums.TransactionType.RECEITA OR t.trackItemReceipts = false) AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
             "GROUP BY COALESCE(parentCategory.name, c.name), COALESCE(parentCategory.color, c.color) ORDER BY SUM(t.amount) DESC")
     List<ChartDataDTO> getGeneralExpensesByCategory(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end, @Param("type") TransactionType type);
 
@@ -54,7 +54,7 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
 
     @Query("SELECT new com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO(COALESCE(parentCategory.name, c.name), SUM(t.amount), COALESCE(parentCategory.color, c.color)) " +
             "FROM Transactions t JOIN t.category c LEFT JOIN c.subCategory parentCategory " +
-            "WHERE t.user.id = :userId AND t.type = :type AND t.paid = true AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
+            "WHERE t.user.id = :userId AND t.type = :type AND t.paid = true AND (t.type <> com.cainanbt.softwares.controleja.enums.TransactionType.RECEITA OR t.trackItemReceipts = false) AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
             "GROUP BY COALESCE(parentCategory.name, c.name), COALESCE(parentCategory.color, c.color) ORDER BY SUM(t.amount) DESC")
     List<ChartDataDTO> getExpensesByCategory(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end, @Param("type") TransactionType type);
 
@@ -65,7 +65,8 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
     List<ChartDataDTO> getExpensesByFuelType(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     @Query("SELECT SUM(t.amount) FROM Transactions t " +
-            "WHERE t.user.id = :userId AND t.type = :type AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL")
+            "WHERE t.user.id = :userId AND t.type = :type AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
+            "AND (t.type <> com.cainanbt.softwares.controleja.enums.TransactionType.RECEITA OR t.trackItemReceipts = false)")
     BigDecimal getTotalByType(@Param("userId") UUID userId, @Param("type") TransactionType type, @Param("start") Long start, @Param("end") Long end);
 
     @Query("SELECT new com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO(CAST(t.date AS string), t.amount, '#00E676') " +

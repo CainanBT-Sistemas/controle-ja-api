@@ -93,12 +93,17 @@ public class TransactionServiceImpl implements TransactionService {
     private final VehicleRefuelMetricsService refuelMetricsService;
     private final InvoiceDateService invoiceDateService;
     private final EntitlementMutationGuard entitlementGuard;
+    private final com.cainanbt.softwares.controleja.services.transactions.ItemReceiptService itemReceipts;
 
     @Override
     @Transactional
     public Transactions createTransaction(TransactionDTO dto) {
         Users user = SecurityContextUtils.getCurrentUser();
         TransactionComposition.validateType(dto.getType(), dto);
+        if (Boolean.TRUE.equals(dto.getTrackItemReceipts()) && (!TransactionComposition.supports(dto.getType())
+                || (dto.getType() == TransactionType.RECEITA && Boolean.TRUE.equals(dto.getPaid())))) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Uma receita com controle de recebimentos deve iniciar pendente.");
+        }
         TransactionAmounts composition = TransactionComposition.resolveAmounts(dto, null, null);
         if (composition != null) {
             dto.setOriginalAmount(composition.originalAmount());
@@ -137,6 +142,7 @@ public class TransactionServiceImpl implements TransactionService {
         if (dto.getItems() != null) {
             BigDecimal original = dto.getOriginalAmount() == null ? dto.getAmount() : dto.getOriginalAmount();
             TransactionComposition.applyItems(savedTransaction, dto.getItems(), original);
+            itemReceipts.validateComposition(savedTransaction);
             if (account.getType() != AccountType.CREDIT_CARD && dto.getInstallments() != null && dto.getInstallments() > 1) {
                 savedTransaction.setItemsBaseAmount(original);
             }
@@ -234,6 +240,10 @@ public class TransactionServiceImpl implements TransactionService {
         }
 
         entitlementGuard.reconcileForMutation(currentUser);
+        itemReceipts.guardMutation(id, dto, false);
+        if (dto.getTrackItemReceipts() != null) {
+            itemReceipts.setTracking(itemReceipts.owner(id), dto.getTrackItemReceipts());
+        }
         OperationScope scope = normalizeScope(operationScope);
         Optional<InstallmentPlan> instOpt = installmentPlanService.findById(id);
         if (instOpt.isPresent()) {
@@ -474,6 +484,7 @@ public class TransactionServiceImpl implements TransactionService {
             BigDecimal itemsBase = purchase.getItemsBaseAmount() == null ? seriesBaseAfter
                     : purchase.getItemsBaseAmount().add(seriesBaseAfter.subtract(seriesBaseBefore));
             TransactionComposition.applyItems(purchase, dto.getItems(), itemsBase);
+            itemReceipts.validateComposition(purchase);
             purchase.setItemsBaseAmount(itemsBase);
             purchase.setUpdatedAt(dateNow);
         }
@@ -726,6 +737,7 @@ public class TransactionServiceImpl implements TransactionService {
             purchase.setAmounts(null);
             if (dto.getItems() != null) {
                 TransactionComposition.applyItems(purchase, dto.getItems(), TransactionComposition.base(purchase));
+                itemReceipts.validateComposition(purchase);
             }
             List<InstallmentPlan> lockedInstallments = installmentPlanService.findByPurchaseIdForUpdate(purchase.getId());
             Transactions lockedPurchase = purchase;
@@ -819,6 +831,7 @@ public class TransactionServiceImpl implements TransactionService {
                 purchase.setAmounts(aggregateInstallmentAmounts(installments));
             }
             TransactionComposition.applyItems(purchase, dto.getItems(), TransactionComposition.base(purchase));
+            itemReceipts.validateComposition(purchase);
             if (scope == OperationScope.ALL && !installmentsToUpdate.isEmpty() && dto.getName() != null)
                 purchase.setName(dto.getName());
             if (!installmentsToUpdate.isEmpty() && dto.getDescription() != null)
@@ -908,6 +921,7 @@ public class TransactionServiceImpl implements TransactionService {
 
         Map<UUID, List<InstallmentPlan>> installmentsByPurchase = new HashMap<>();
         for (Transactions purchase : affectedPurchases) {
+            itemReceipts.guardMutation(purchase.getId(), dto, false);
             validateTransactionOwner(purchase, currentUser);
             List<InstallmentPlan> active = installmentPlanService.findByPurchaseId(purchase.getId()).stream()
                     .filter(installment -> installment.getDeletedAt() == null)
@@ -1030,6 +1044,7 @@ public class TransactionServiceImpl implements TransactionService {
             purchase.setAmounts(aggregateInstallmentAmounts(purchaseInstallments));
             TransactionComposition.applyItems(purchase, purchase == selectedPurchase ? dto.getItems() : null,
                     TransactionComposition.base(purchase));
+            itemReceipts.validateComposition(purchase);
             if (dto.getName() != null) purchase.setName(dto.getName());
             if (dto.getDescription() != null) purchase.setDescription(dto.getDescription());
             if (dto.getType() != null) purchase.setType(dto.getType());
@@ -1636,6 +1651,11 @@ public class TransactionServiceImpl implements TransactionService {
 
     private TransactionResponseDTO buildInstallmentResponse(InstallmentPlan installment) {
         TransactionResponseDTO response = new TransactionResponseDTO();
+        repository.findById(installment.getPurchaseId()).ifPresent(purchase -> {
+            response.setItemsOwnerId(purchase.getId());
+            response.setTrackItemReceipts(Boolean.TRUE.equals(purchase.getTrackItemReceipts()));
+            response.setItemReceiptsClosed(Boolean.TRUE.equals(purchase.getItemReceiptsClosed()));
+        });
         response.setId(installment.getId());
         response.setName(installment.getName());
         response.setAmount(installment.getAmount());
@@ -1717,6 +1737,7 @@ public class TransactionServiceImpl implements TransactionService {
         OperationScope scope = normalizeScope(operationScope);
         Users authenticated = SecurityContextUtils.getCurrentUser();
         invoicesService.lockPaymentsForUser(authenticated.getId());
+        itemReceipts.guardMutation(id, null, true);
         Optional<InstallmentPlan> instOpt = installmentPlanService.findById(id);
 
         if (instOpt.isPresent()) {
@@ -1776,6 +1797,7 @@ public class TransactionServiceImpl implements TransactionService {
 
                 List<Transactions> futureUnpaidTx = repository.findFutureUnpaidByRuleId(rule.getId(), dateNow);
                 for (Transactions tx : futureUnpaidTx) {
+                    itemReceipts.guardMutation(tx.getId(), null, true);
                     tx.setDeletedAt(dateNow);
                     if (tx.getAccount().getType() == AccountType.CREDIT_CARD) {
                         deleteInstallmentsAndRestoreInvoice(tx.getId(), dateNow);
@@ -1853,6 +1875,7 @@ public class TransactionServiceImpl implements TransactionService {
             if (Boolean.TRUE.equals(tx.getPaid())) {
                 reverseTransactionBalance(tx.getAccount(), tx.getType(), tx.getAmount());
             }
+            itemReceipts.guardMutation(tx.getId(), null, true);
             tx.setDeletedAt(dateNow);
             tx.setUpdatedAt(dateNow);
         }
@@ -1926,6 +1949,7 @@ public class TransactionServiceImpl implements TransactionService {
 
     private void deleteInvoiceInstallments(List<InstallmentPlan> installments, List<InstallmentPlan> scopedInstallments,
                                            OperationScope scope, long dateNow, Transactions purchase, boolean adjustLimit) {
+        if (purchase != null) itemReceipts.guardMutation(purchase.getId(), null, true);
         Map<UUID, Invoices> invoicesToUpdate = new HashMap<>();
         Map<UUID, CreditCard> cardsToUpdate = new HashMap<>();
         for (InstallmentPlan inst : scopedInstallments) {
@@ -1999,6 +2023,8 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional
     public Transactions updateTransaction(UUID id, TransactionDTO dto, OperationScope operationScope) {
+        invoicesService.lockPaymentsForUser(SecurityContextUtils.getCurrentUser().getId());
+        itemReceipts.guardMutation(id, dto, false);
         OperationScope scope = normalizeScope(operationScope);
         Transactions transaction = findByIdOrThrow(id);
         Users currentUser = SecurityContextUtils.getCurrentUser();
@@ -2034,7 +2060,8 @@ public class TransactionServiceImpl implements TransactionService {
         Vehicle oldVehicle = transaction.getVehicle();
         boolean oldWasRefuel = VehicleTransactionRules.isRefuel(transaction);
 
-        if (wasPaid && oldAccount.getType() != AccountType.CREDIT_CARD) {
+        if (wasPaid && oldAccount.getType() != AccountType.CREDIT_CARD
+                && !(oldType == TransactionType.RECEITA && Boolean.TRUE.equals(transaction.getTrackItemReceipts()))) {
             if (oldType == TransactionType.DESPESA) oldAccount.credit(oldAmount);
             else if (oldType == TransactionType.RECEITA) oldAccount.debit(oldAmount);
             accountsService.update(oldAccount);
@@ -2048,6 +2075,7 @@ public class TransactionServiceImpl implements TransactionService {
         if (dto.getDate() != null && !settlementReopened) transaction.setDate(dto.getDate());
         if (dto.getPaid() != null) transaction.setPaid(dto.getPaid());
         TransactionComposition.applyItems(transaction, dto.getItems(), TransactionComposition.base(transaction));
+        itemReceipts.validateComposition(transaction);
 
         // Controle para saber se precisamos projetar no final da função
         boolean transformToFixed = false;
@@ -2077,6 +2105,7 @@ public class TransactionServiceImpl implements TransactionService {
 
                     List<Transactions> futureUnpaidTx = repository.findFutureUnpaidByRuleId(rule.getId(), dateNow);
                     for (Transactions tx : futureUnpaidTx) {
+                        itemReceipts.guardMutation(tx.getId(), null, true);
                         tx.setDeletedAt(dateNow);
                     }
                     repository.saveAll(futureUnpaidTx);
@@ -2128,7 +2157,8 @@ public class TransactionServiceImpl implements TransactionService {
 
         boolean shouldRecalculateVehicleOdometer = applyVehicleFieldsOnUpdate(transaction, dto, currentUser);
 
-        if (transaction.getPaid() && currentAccount.getType() != AccountType.CREDIT_CARD) {
+        if (transaction.getPaid() && currentAccount.getType() != AccountType.CREDIT_CARD
+                && !(transaction.getType() == TransactionType.RECEITA && Boolean.TRUE.equals(transaction.getTrackItemReceipts()))) {
             if (transaction.getType() == TransactionType.DESPESA) currentAccount.debit(transaction.getAmount());
             else if (transaction.getType() == TransactionType.RECEITA) currentAccount.credit(transaction.getAmount());
             accountsService.update(currentAccount);
@@ -2265,6 +2295,7 @@ public class TransactionServiceImpl implements TransactionService {
                 .toList();
 
         for (Transactions tx : futureUnpaidTx) {
+            itemReceipts.guardMutation(tx.getId(), dto, false);
             if (dto.getName() != null) tx.setName(dto.getName());
             if (dto.getDescription() != null) tx.setDescription(dto.getDescription());
             if (dto.getType() != null) tx.setType(dto.getType());
@@ -2404,6 +2435,7 @@ public class TransactionServiceImpl implements TransactionService {
                 .toList();
 
         for (Transactions tx : futureUnpaidTx) {
+            itemReceipts.guardMutation(tx.getId(), null, true);
             tx.setDeletedAt(dateNow);
             tx.setUpdatedAt(dateNow);
         }
@@ -2529,7 +2561,10 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional
     public void cascadeRuleUpdate(UUID ruleId, BigDecimal newAmount) {
+        invoicesService.lockPaymentsForUser(SecurityContextUtils.getCurrentUser().getId());
         RecurrenceRule rule = recurrenceRuleService.findByIdOrThrow(ruleId);
+        if (!rule.getUser().getId().equals(SecurityContextUtils.getCurrentUser().getId()))
+            throw new EntityNotFoundException(ConstsMessages.ERROR_TITLE, ConstsMessages.TRANSACTION_NOT_FOUND);
         BigDecimal oldAmount = rule.getBaseAmount();
         BigDecimal difference = newAmount.subtract(oldAmount);
 
@@ -2541,6 +2576,7 @@ public class TransactionServiceImpl implements TransactionService {
         Map<UUID, Invoices> invoicesToUpdate = new HashMap<>();
 
         for (Transactions tx : futureUnpaidTx) {
+            if (itemReceipts.hasActive(tx)) throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Estorne os recebimentos da ocorrência antes de alterar a série.");
             tx.setAmount(newAmount);
             tx.setUpdatedAt(DateUtils.getEpochNow());
 
@@ -2780,6 +2816,7 @@ public class TransactionServiceImpl implements TransactionService {
 
             List<Transactions> futureUnpaidTx = repository.findFutureUnpaidByRuleId(rule.getId(), dateNow);
             for (Transactions tx : futureUnpaidTx) {
+                itemReceipts.guardMutation(tx.getId(), null, true);
                 tx.setDeletedAt(dateNow);
             }
             repository.saveAll(futureUnpaidTx);

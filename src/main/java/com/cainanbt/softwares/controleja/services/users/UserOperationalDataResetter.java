@@ -16,6 +16,9 @@ public class UserOperationalDataResetter {
     private final EntityManager entityManager;
 
     public void deleteOperationalData(UUID userId) {
+        entityManager.createNativeQuery("SELECT id FROM users WHERE id = CAST(:userId AS uuid) FOR UPDATE")
+                .setParameter("userId", userId).getResultList();
+        execute("DELETE FROM transaction_item_receipts WHERE user_id = CAST(:userId AS uuid)", userId);
         breakCircularReferences(userId);
         deleteInvoiceItems(userId);
         deleteInvoices(userId);

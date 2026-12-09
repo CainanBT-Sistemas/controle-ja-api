@@ -48,6 +48,7 @@ public class TransactionHelper {
                 .amounts(TransactionComposition.resolveAmounts(dto, null, null))
                 .date(dto.getDate())
                 .paid(dto.getPaid())
+                .trackItemReceipts(Boolean.TRUE.equals(dto.getTrackItemReceipts()))
                 .fixed(dto.getIsFixed() != null ? dto.getIsFixed() : false)
                 .enabled(true)
                 .account(account)
@@ -106,6 +107,7 @@ public class TransactionHelper {
      * Aplica o efeito financeiro da transacao na conta quando ela esta paga.
      */
     public void applyAccountBalance(Transactions tx, Accounts account) {
+        if (tx.getType() == TransactionType.RECEITA && Boolean.TRUE.equals(tx.getTrackItemReceipts())) return;
         if (Boolean.TRUE.equals(tx.getPaid())) {
             if (tx.getType() == TransactionType.DESPESA) {
                 account.debit(tx.getAmount());

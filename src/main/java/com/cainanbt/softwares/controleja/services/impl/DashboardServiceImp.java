@@ -89,7 +89,7 @@ public class DashboardServiceImp implements DashboardService {
         }
         boolean hasItems = detail.getItems() != null && !detail.getItems().isEmpty();
         if (entry.getAccount().getType() != AccountType.CREDIT_CARD) {
-            return hasAdjustments(detail) || hasItems ? Stream.of(detail) : Stream.empty();
+            return hasAdjustments(detail) || hasItems || Boolean.TRUE.equals(entry.getTrackItemReceipts()) ? Stream.of(detail) : Stream.empty();
         }
         if (!hasItems) return Stream.empty();
 
@@ -98,6 +98,11 @@ public class DashboardServiceImp implements DashboardService {
         if (installment != null) {
             installment.setItems(detail.getItems());
             installment.setItemsBaseAmount(itemsBase);
+            installment.setItemsOwnerId(detail.getItemsOwnerId());
+            installment.setTrackItemReceipts(detail.getTrackItemReceipts());
+            installment.setItemReceiptsClosed(detail.getItemReceiptsClosed());
+            installment.setItemReceiptMovement(detail.isItemReceiptMovement());
+            installment.setItemReceiptOwnerId(detail.getItemReceiptOwnerId());
             return Stream.empty();
         }
         detail.setInterestAmount(null);
@@ -262,7 +267,8 @@ public class DashboardServiceImp implements DashboardService {
      */
     private DashboardAlertBuckets splitTransactions(List<Transactions> transactions, long todayEpoch) {
         DashboardAlertBuckets buckets = new DashboardAlertBuckets();
-        transactions.forEach(transaction -> buckets.add(alertMapper.fromTransaction(transaction), todayEpoch));
+        transactions.stream().map(alertMapper::fromTransaction).filter(alert -> alert.getAmount().signum() > 0)
+                .forEach(alert -> buckets.add(alert, todayEpoch));
         return buckets;
     }
 

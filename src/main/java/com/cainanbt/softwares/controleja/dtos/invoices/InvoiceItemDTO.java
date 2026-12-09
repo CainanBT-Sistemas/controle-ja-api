@@ -37,6 +37,11 @@ public class InvoiceItemDTO {
     private BigDecimal discountAmount;
     private BigDecimal itemsBaseAmount;
     private List<TransactionItemDTO> items;
+    private UUID itemsOwnerId;
+    private Boolean trackItemReceipts;
+    private Boolean itemReceiptsClosed;
+    private boolean itemReceiptMovement;
+    private UUID itemReceiptOwnerId;
     private Boolean paid;
     private Boolean fixed;
     private Boolean isFixed;

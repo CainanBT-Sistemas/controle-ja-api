@@ -16,7 +16,9 @@ public class DashboardAlertMapper {
         return DashboardAlertDTO.builder()
                 .id(transaction.getId())
                 .description(transaction.getName())
-                .amount(transaction.getAmount())
+                .amount(transaction.getType() == com.cainanbt.softwares.controleja.enums.TransactionType.RECEITA
+                        && Boolean.TRUE.equals(transaction.getTrackItemReceipts())
+                        ? transaction.getAmount().subtract(transaction.getItemReceiptsAppliedAmount()) : transaction.getAmount())
                 .dueDate(transaction.getDate())
                 .icon(transaction.getCategory() != null ? transaction.getCategory().getIcon() : null)
                 .color(transaction.getCategory() != null ? transaction.getCategory().getColor() : null)

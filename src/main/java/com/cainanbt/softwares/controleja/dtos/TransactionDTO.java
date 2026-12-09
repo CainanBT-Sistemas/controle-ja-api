@@ -50,6 +50,7 @@ public class TransactionDTO {
     private BigDecimal discountAmount;
     @Size(max = 200)
     private List<@NotNull @Valid TransactionItemDTO> items;
+    private Boolean trackItemReceipts;
 
     @NotNull(message = "A data é obrigatória")
     private Long date;

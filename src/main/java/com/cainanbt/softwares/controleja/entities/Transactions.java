@@ -71,6 +71,16 @@ public class Transactions {
     private List<TransactionItemDTO> items;
     @Column(precision = 38, scale = 2)
     private BigDecimal itemsBaseAmount;
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean trackItemReceipts = false;
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean itemReceiptsClosed = false;
+    private UUID itemReceiptOwnerId;
+    @Builder.Default
+    @Column(nullable = false, precision = 38, scale = 2)
+    private BigDecimal itemReceiptsAppliedAmount = BigDecimal.ZERO;
     @JdbcTypeCode(SqlTypes.JSON)
     private SettlementSnapshot previousSettlement;
     @Column(nullable = false)

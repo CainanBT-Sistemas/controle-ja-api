@@ -26,6 +26,10 @@ import java.util.stream.Collectors;
 @Slf4j
 @ControllerAdvice
 public class RestExceptionHandler {
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ApiErrorResponse> handleStatus(org.springframework.web.server.ResponseStatusException ex, HttpServletRequest request) {
+        return build(HttpStatus.valueOf(ex.getStatusCode().value()), "Operação não permitida", ex.getReason(), ex, request);
+    }
 
     @ExceptionHandler(BillingProblem.class)
     public ResponseEntity<ApiErrorResponse> handleBilling(BillingProblem problem, HttpServletRequest request) {

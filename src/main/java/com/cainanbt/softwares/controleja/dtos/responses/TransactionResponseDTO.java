@@ -30,6 +30,11 @@ public class TransactionResponseDTO {
     private BigDecimal discountAmount;
     private List<TransactionItemDTO> items;
     private BigDecimal itemsBaseAmount;
+    private UUID itemsOwnerId;
+    private Boolean trackItemReceipts;
+    private Boolean itemReceiptsClosed;
+    private boolean itemReceiptMovement;
+    private UUID itemReceiptOwnerId;
     private Long date;
     private Boolean paid;
     private String description;
@@ -70,6 +75,12 @@ public class TransactionResponseDTO {
         dto.applyAmounts(entity.getAmounts(), entity.getAmount());
         dto.setItems(entity.getItems());
         dto.setItemsBaseAmount(entity.getItemsBaseAmount());
+        Transactions itemsOwner = entity.getParentTransaction() == null ? entity : entity.getParentTransaction();
+        dto.setItemsOwnerId(itemsOwner.getId());
+        dto.setTrackItemReceipts(Boolean.TRUE.equals(itemsOwner.getTrackItemReceipts()));
+        dto.setItemReceiptsClosed(Boolean.TRUE.equals(itemsOwner.getItemReceiptsClosed()));
+        dto.setItemReceiptOwnerId(entity.getItemReceiptOwnerId());
+        dto.setItemReceiptMovement(entity.getItemReceiptOwnerId() != null);
         dto.setDate(entity.getDate());
         dto.setPaid(entity.getPaid());
 
