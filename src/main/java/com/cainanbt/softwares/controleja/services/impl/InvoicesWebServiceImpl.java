@@ -12,6 +12,7 @@ import com.cainanbt.softwares.controleja.entities.Category;
 import com.cainanbt.softwares.controleja.entities.CreditCard;
 import com.cainanbt.softwares.controleja.entities.InstallmentPlan;
 import com.cainanbt.softwares.controleja.entities.Invoices;
+import com.cainanbt.softwares.controleja.entities.TransactionAmounts;
 import com.cainanbt.softwares.controleja.entities.Transactions;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.OperationScope;
@@ -98,6 +99,10 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                     .totalAmount(BigDecimal.ZERO)
                     .paidAmount(BigDecimal.ZERO)
                     .openAmount(BigDecimal.ZERO)
+                    .interestAmount(BigDecimal.ZERO)
+                    .fineAmount(BigDecimal.ZERO)
+                    .surchargeAmount(BigDecimal.ZERO)
+                    .discountAmount(BigDecimal.ZERO)
                     .expirationDate(expEpoch)
                     .closeDate(closeEpoch)
                     .status(invoiceDateService.calculateInvoiceStatus(card, false, BigDecimal.ZERO, closeLocal, expLocal, month, year))
@@ -155,6 +160,10 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .totalAmount(totals.totalAmount())
                 .paidAmount(totals.paidAmount())
                 .openAmount(totals.openAmount())
+                .interestAmount(totalChargesOfType(items, InvoiceTotalsCalculator.INTEREST_TYPE))
+                .fineAmount(totalChargesOfType(items, InvoiceTotalsCalculator.FINE_TYPE))
+                .surchargeAmount(totalChargesOfType(items, InvoiceTotalsCalculator.SURCHARGE_TYPE))
+                .discountAmount(totalChargesOfType(items, InvoiceTotalsCalculator.DISCOUNT_TYPE).negate())
                 .expirationDate(expirationDate)
                 .closeDate(closeDate)
                 .status(status)
@@ -190,6 +199,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
     private Map<UUID, Transactions> findParentTransactions(List<InstallmentPlan> invoiceItems) {
         List<UUID> purchaseIds = invoiceItems.stream()
+                .filter(item -> !InvoiceTotalsCalculator.isChargeItem(item) && !isPaymentItem(item))
                 .map(InstallmentPlan::getPurchaseId)
                 .filter(id -> id != null)
                 .distinct()
@@ -293,6 +303,13 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
     private InvoiceItemDTO toInvoiceItemDTO(InstallmentPlan item, Transactions parentTransaction, PurchaseInstallmentProgress purchaseProgress, boolean closedOrPaid) {
         String itemKind = resolveItemKind(item);
+        TransactionAmounts composition = "PURCHASE".equals(itemKind) ? item.getAmounts() : null;
+        if (isPaymentItem(item) && parentTransaction != null) {
+            composition = parentTransaction.getAmounts();
+        }
+        boolean showPurchaseItems = "PURCHASE".equals(itemKind) && parentTransaction != null;
+        BigDecimal purchaseItemsBase = showPurchaseItems && parentTransaction.getItems() != null
+                && !parentTransaction.getItems().isEmpty() ? resolvePurchaseItemsBase(parentTransaction) : null;
         boolean fixed = parentTransaction != null
                 ? Boolean.TRUE.equals(parentTransaction.getFixed())
                 : Boolean.TRUE.equals(item.getFixed());
@@ -316,6 +333,13 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .paidInstallments(purchaseProgress != null ? purchaseProgress.paidInstallments() : null)
                 .type(item.getType())
                 .amount(item.getAmount())
+                .originalAmount(composition == null ? null : composition.originalAmount())
+                .interestAmount(composition == null ? null : composition.interestAmount())
+                .fineAmount(composition == null ? null : composition.fineAmount())
+                .surchargeAmount(composition == null ? null : composition.surchargeAmount())
+                .discountAmount(composition == null ? null : composition.discountAmount())
+                .itemsBaseAmount(purchaseItemsBase)
+                .items(showPurchaseItems ? parentTransaction.getItems() : null)
                 .paid(item.getPaid())
                 .fixed(fixed)
                 .isFixed(fixed)
@@ -330,6 +354,13 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .advanceOperationId(item.getAdvanceOperationId())
                 .itemKind(itemKind)
                 .build();
+    }
+
+    private BigDecimal resolvePurchaseItemsBase(Transactions purchase) {
+        if (purchase.getItemsBaseAmount() != null) {
+            return purchase.getItemsBaseAmount();
+        }
+        return purchase.getAmounts() == null ? purchase.getAmount() : purchase.getAmounts().originalAmount();
     }
 
     private record PurchaseInstallmentProgress(BigDecimal totalAmount, int paidInstallments) {
@@ -352,6 +383,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
     private String resolveItemKind(InstallmentPlan item) {
         String name = item.getName() != null ? item.getName() : "";
+        if (InvoiceTotalsCalculator.isChargeItem(item)) return item.getType();
         if (isPaymentItem(item)) return "PAYMENT";
         if (name.startsWith("Estorno:")) return "REFUND";
         if (isAdvanceItem(item)) return "INSTALLMENT_ADVANCED";
@@ -368,8 +400,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
     }
 
     private boolean isPaymentItem(InstallmentPlan item) {
-        String name = item.getName() != null ? item.getName() : "";
-        return name.startsWith("Pagamento Recebido") || name.startsWith("Adiantamento Recebido");
+        return invoiceTotalsCalculator.isPaymentItem(item);
     }
 
     private String buildAdvanceInstallmentName(String purchaseName) {
@@ -423,6 +454,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
     private boolean isRefundableItem(InstallmentPlan item) {
         return item.getDeletedAt() == null
+                && !InvoiceTotalsCalculator.isChargeItem(item)
                 && item.getAmount() != null
                 && item.getAmount().compareTo(BigDecimal.ZERO) > 0
                 && !Boolean.TRUE.equals(item.getPaid());
@@ -430,6 +462,12 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
     private InvoiceTotalsSummary calculateInvoiceDetailsTotals(Invoices invoice, List<InstallmentPlan> items) {
         return invoiceTotalsCalculator.calculateForDetails(invoice, items);
+    }
+
+    private BigDecimal totalChargesOfType(List<InstallmentPlan> items, String type) {
+        return items.stream().filter(item -> type.equals(item.getType()))
+                .map(InstallmentPlan::getAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**
@@ -524,7 +562,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
         if (original.getInvoices() == null || !original.getInvoices().getId().equals(invoice.getId())) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Parcela não pertence à fatura informada.");
         }
-        if (original.getAmount() == null || original.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+        if (InvoiceTotalsCalculator.isChargeItem(original)
+                || original.getAmount() == null || original.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "A parcela informada não permite estorno.");
         }
         if (original.getPurchaseId() == null) {
@@ -782,6 +821,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
     @Override
     @Transactional
     public InvoiceDetailsDTO deleteInvoiceItem(UUID invoiceId, UUID installmentId, OperationScope operationScope) {
+        invoicesService.lockPaymentsForUser(SecurityContextUtils.getCurrentUser().getId());
         Invoices invoice = resolveEditableInvoice(invoiceId);
         InstallmentPlan installment = resolveInvoiceInstallment(invoice, installmentId);
 
@@ -806,7 +846,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
             throw new EntityNotFoundException(ConstsMessages.ERROR_TITLE, "Compra não encontrada.");
         }
         boolean belongsToInvoice = installments.stream()
-                .anyMatch(installment -> installment.getInvoices() != null && installment.getInvoices().getId().equals(invoice.getId()));
+                .anyMatch(installment -> !InvoiceTotalsCalculator.isChargeItem(installment) && !isPaymentItem(installment)
+                        && installment.getInvoices() != null && installment.getInvoices().getId().equals(invoice.getId()));
         if (!belongsToInvoice) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Compra não pertence à fatura informada.");
         }
@@ -840,6 +881,19 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
         if (request.getAmount().compareTo(currentTotals.openAmount()) > 0) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O pagamento não pode ser maior que o saldo em aberto.");
         }
+        BigDecimal principal = request.getAmount();
+        BigDecimal interest = invoiceTotalsCalculator.valueOrZero(request.getInterestAmount());
+        BigDecimal fine = invoiceTotalsCalculator.valueOrZero(request.getFineAmount());
+        BigDecimal surcharge = invoiceTotalsCalculator.valueOrZero(request.getSurchargeAmount());
+        BigDecimal discount = invoiceTotalsCalculator.valueOrZero(request.getDiscountAmount());
+        TransactionAmounts paymentAmounts = new TransactionAmounts(principal, interest, fine, surcharge, discount);
+        BigDecimal paidTotal = paymentAmounts.effectiveAmount();
+        if (paidTotal.signum() < 0) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O desconto não pode superar o principal mais os acréscimos.");
+        }
+        if (paidTotal.precision() - paidTotal.scale() > 36) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "O valor final excede o máximo permitido.");
+        }
 
         Accounts sourceAccount = accountsService.findByIdOrThrow(request.getAccountId());
         invoiceDomainValidator.validatePaymentSourceAccount(sourceAccount, currentUser);
@@ -858,7 +912,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .name(buildInvoicePaymentName(card, advancePayment))
                 .description(notes)
                 .type(TransactionType.PAGAMENTO_FATURA)
-                .amount(request.getAmount())
+                .amount(paidTotal)
+                .amounts(paymentAmounts.hasAdjustments() ? paymentAmounts : null)
                 .fixed(false)
                 .paid(true)
                 .enabled(true)
@@ -876,7 +931,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .name(advancePayment ? "Recebimento de Adiantamento" : "Recebimento de Fatura")
                 .description(notes)
                 .type(TransactionType.TRANSFERENCIA_ENTRADA)
-                .amount(request.getAmount())
+                .amount(principal)
                 .fixed(false)
                 .paid(true)
                 .enabled(true)
@@ -890,14 +945,16 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .parentTransaction(paymentOut)
                 .build();
 
-        transactionRepository.saveAll(List.of(paymentOut, paymentIn));
+        List<Transactions> savedPayments = transactionRepository.saveAll(List.of(paymentOut, paymentIn));
 
-        sourceAccount.debit(request.getAmount());
+        sourceAccount.debit(paidTotal);
         accountsService.update(sourceAccount);
-        cardAccount.credit(request.getAmount());
+        cardAccount.credit(principal);
         accountsService.update(cardAccount);
 
-        card.restoreLimit(request.getAmount());
+        BigDecimal previousLimit = card.getCurrentLimit();
+        card.restoreLimit(principal);
+        BigDecimal restoredLimit = card.getCurrentLimit().subtract(previousLimit).max(BigDecimal.ZERO);
         creditCardService.updateLimit(card);
 
         InstallmentPlan paymentCredit = InstallmentPlan.builder()
@@ -906,7 +963,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .name(advancePayment ? "Adiantamento Recebido" : "Pagamento Recebido")
                 .description(notes)
                 .type(TransactionType.RECEITA.name())
-                .amount(request.getAmount().abs().negate())
+                .amount(paidTotal.negate())
+                .invoiceLimitRestored(restoredLimit)
                 .totalInstallmentsPlan(1)
                 .currentInstallment(1)
                 .fixed(false)
@@ -918,18 +976,25 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .invoices(invoice)
                 .build();
 
-        installmentPlanService.save(paymentCredit);
-
-        List<InstallmentPlan> updatedItems = installmentPlanService.findByInvoiceIdAndUserId(invoice.getId(), currentUser.getId()).stream()
-                .filter(p -> p.getDeletedAt() == null)
-                .collect(Collectors.toList());
-        if (updatedItems.stream().noneMatch(item -> item.getId().equals(paymentCredit.getId()))) {
-            updatedItems.add(paymentCredit);
+        List<InstallmentPlan> updatedItems = currentItems;
+        if (interest.signum() > 0) {
+            updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.INTEREST_TYPE, "Juros da fatura", interest));
         }
+        if (fine.signum() > 0) {
+            updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.FINE_TYPE, "Multa da fatura", fine));
+        }
+        if (surcharge.signum() > 0) {
+            updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.SURCHARGE_TYPE, "Outros acréscimos da fatura", surcharge));
+        }
+        if (discount.signum() > 0) {
+            updatedItems.add(saveInvoiceCharge(paymentOut, InvoiceTotalsCalculator.DISCOUNT_TYPE, "Desconto da fatura", discount.negate()));
+        }
+        installmentPlanService.save(paymentCredit);
+        updatedItems.add(paymentCredit);
         InvoiceTotalsSummary updatedTotals = invoiceTotalsCalculator.calculate(updatedItems);
 
         invoice.setAmount(updatedTotals.openAmount());
-        invoice.setTransaction(paymentOut);
+        invoice.setTransaction(savedPayments.get(0));
         if (updatedTotals.openAmount().compareTo(BigDecimal.ZERO) <= 0) {
             invoice.setPaid(true);
             updatedItems.forEach(inst -> inst.setPaid(true));
@@ -941,6 +1006,16 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
         return getInvoiceDetails(card.getId(), invoice.getMonth(), invoice.getYear())
                 .orElseThrow(() -> new EntityNotFoundException(ConstsMessages.ERROR_TITLE, "Fatura não encontrada."));
+    }
+
+    private InstallmentPlan saveInvoiceCharge(Transactions payment, String type, String name, BigDecimal amount) {
+        InstallmentPlan charge = InstallmentPlan.builder()
+                .id(ID.generate()).date(payment.getDate()).createdAt(payment.getCreatedAt())
+                .name(name).type(type).amount(amount).totalInstallmentsPlan(1).currentInstallment(1)
+                .fixed(false).paid(true).enabled(true).purchaseId(payment.getId())
+                .user(payment.getUser()).invoices(payment.getTargetInvoice()).build();
+        installmentPlanService.save(charge);
+        return charge;
     }
 
     /**
@@ -982,14 +1057,15 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
         try {
             long now = DateUtils.getEpochNow();
-            reversePaymentBalance(payment, paymentIn);
-
             List<InstallmentPlan> cancelledPaymentItems = installmentPlanService.findByPurchaseIdAndUserId(payment.getId(), currentUser.getId()).stream()
-                    .filter(this::isPaymentItem)
+                    .filter(item -> isPaymentItem(item) || InvoiceTotalsCalculator.isChargeItem(item))
                     .filter(item -> item.getDeletedAt() == null)
-                    .peek(item -> item.setDeletedAt(now))
                     .collect(Collectors.toList());
+            BigDecimal restoredLimit = cancelledPaymentItems.stream().filter(this::isPaymentItem)
+                    .map(InstallmentPlan::getInvoiceLimitRestored).filter(Objects::nonNull).findFirst().orElse(null);
+            reversePaymentBalance(payment, paymentIn, restoredLimit);
             if (!cancelledPaymentItems.isEmpty()) {
+                cancelledPaymentItems.forEach(item -> item.setDeletedAt(now));
                 installmentPlanService.saveAll(cancelledPaymentItems);
             }
 
@@ -1009,6 +1085,15 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
             InvoiceTotalsSummary totals = invoiceTotalsCalculator.calculate(activeItems);
 
             invoice.setAmount(totals.openAmount());
+            if (Boolean.TRUE.equals(invoice.getPaid()) && totals.openAmount().signum() > 0) {
+                List<InstallmentPlan> reopenedPurchases = activeItems.stream()
+                        .filter(item -> TransactionType.DESPESA.name().equals(item.getType()))
+                        .filter(item -> item.getAmount() != null && item.getAmount().signum() > 0)
+                        .filter(item -> Boolean.TRUE.equals(item.getPaid()))
+                        .toList();
+                reopenedPurchases.forEach(item -> item.setPaid(false));
+                if (!reopenedPurchases.isEmpty()) installmentPlanService.saveAll(reopenedPurchases);
+            }
             if (invoice.getTransaction() != null && invoice.getTransaction().getId().equals(payment.getId())) {
                 invoice.setTransaction(null);
             }
@@ -1057,6 +1142,9 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Parcela não pertence à fatura informada.");
         }
         invoiceDomainValidator.validateEditableInstallment(installment);
+        if (InvoiceTotalsCalculator.isChargeItem(installment)) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Cancele o pagamento vinculado para desfazer os encargos da fatura.");
+        }
         if (isPendingAdvanceItem(installment)) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Use a correção de adiantamento para alterar esta operação.");
         }
@@ -1069,8 +1157,10 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .orElseThrow(() -> new EntityNotFoundException(ConstsMessages.ERROR_TITLE, "Fatura não encontrada."));
     }
 
-    private void reversePaymentBalance(Transactions payment, Transactions paymentIn) {
-        BigDecimal amount = payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO;
+    private void reversePaymentBalance(Transactions payment, Transactions paymentIn, BigDecimal restoredLimit) {
+        BigDecimal amount = invoiceTotalsCalculator.valueOrZero(payment.getAmount());
+        BigDecimal principal = paymentIn != null ? invoiceTotalsCalculator.valueOrZero(paymentIn.getAmount())
+                : payment.getAmounts() != null ? payment.getAmounts().originalAmount() : amount;
 
         if (Boolean.TRUE.equals(payment.getPaid())) {
             Accounts sourceAccount = payment.getAccount();
@@ -1080,7 +1170,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
         if (paymentIn != null && Boolean.TRUE.equals(paymentIn.getPaid())) {
             Accounts cardAccount = paymentIn.getAccount();
-            cardAccount.debit(amount);
+            cardAccount.debit(principal);
             accountsService.update(cardAccount);
         }
 
@@ -1089,7 +1179,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
             throw new EntityNotFoundException(ConstsMessages.ERROR_TITLE, "Fatura vinculada não encontrada.");
         }
         if (Boolean.TRUE.equals(payment.getPaid())) {
-            card.setCurrentLimit(card.getCurrentLimit().subtract(amount));
+            card.setCurrentLimit(card.getCurrentLimit().subtract(restoredLimit == null ? principal : restoredLimit));
             creditCardService.updateLimit(card);
         }
     }

@@ -10,4 +10,6 @@ public interface BillingPurchaseRepository extends JpaRepository<BillingPurchase
     Optional<BillingPurchase> findByFingerprint(String fingerprint);
 
     List<BillingPurchase> findByUserIdAndActiveTrueAndSupersededFalse(UUID userId);
+
+    List<BillingPurchase> findTop20ByUserIdAndSupersededFalseOrderByActiveDescVerifiedAtDesc(UUID userId);
 }

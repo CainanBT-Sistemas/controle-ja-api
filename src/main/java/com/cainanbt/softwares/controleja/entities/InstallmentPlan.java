@@ -1,6 +1,7 @@
 package com.cainanbt.softwares.controleja.entities;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -47,6 +48,8 @@ public class InstallmentPlan {
     private String type;
     @Column(nullable = false)
     private BigDecimal amount;
+    @Embedded
+    private TransactionAmounts amounts;
     @Column(nullable = false)
     private int totalInstallmentsPlan;
     @Column(nullable = false)
@@ -57,6 +60,8 @@ public class InstallmentPlan {
     private Boolean paid;
     @Column(nullable = false)
     private UUID purchaseId;
+    @Column(precision = 38, scale = 2)
+    private BigDecimal invoiceLimitRestored;
     @Column(nullable = false)
     private Boolean enabled;
     @Column(nullable = false)

@@ -5,11 +5,15 @@ import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardFullSummaryDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.FinancialSummaryDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.AccountResponseDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.CreditCardResponseDTO;
+import com.cainanbt.softwares.controleja.dtos.responses.TransactionResponseDTO;
 import com.cainanbt.softwares.controleja.entities.Invoices;
+import com.cainanbt.softwares.controleja.entities.InstallmentPlan;
 import com.cainanbt.softwares.controleja.entities.Transactions;
 import com.cainanbt.softwares.controleja.enums.TransactionType;
+import com.cainanbt.softwares.controleja.enums.AccountType;
 import com.cainanbt.softwares.controleja.repositories.AccountsRepository;
 import com.cainanbt.softwares.controleja.repositories.InvoicesRepository;
+import com.cainanbt.softwares.controleja.repositories.InstallmentPlanRepository;
 import com.cainanbt.softwares.controleja.repositories.TransactionRepository;
 import com.cainanbt.softwares.controleja.services.AccountsService;
 import com.cainanbt.softwares.controleja.services.CreditCardService;
@@ -27,8 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @RequiredArgsConstructor
 @Service
@@ -43,9 +52,90 @@ public class DashboardServiceImp implements DashboardService {
     private final TransactionRepository repository;
     private final AccountsRepository accountsRepository;
     private final InvoicesRepository invoicesRepository;
+    private final InstallmentPlanRepository installmentPlanRepository;
     private final AccountsService accountsService;
     private final CreditCardService creditCardService;
     private final InvoiceDateService invoiceDateService;
+
+    @Override
+    public List<TransactionResponseDTO> getTransactionDetails(Long start, Long end) {
+        periodValidator.validate(start, end);
+        UUID userId = currentUserId();
+        List<TransactionResponseDTO> cardInstallments = installmentPlanRepository.findByUserAndDateBetween(userId, start, end).stream()
+                .filter(item -> item.getAmounts() != null && TransactionType.DESPESA.name().equals(item.getType()))
+                .map(this::installmentDetail)
+                .filter(DashboardServiceImp::hasAdjustments)
+                .sorted(Comparator.comparing(TransactionResponseDTO::getDate))
+                .toList();
+        Map<UUID, TransactionResponseDTO> firstAdjustedInstallment = new HashMap<>();
+        for (TransactionResponseDTO installment : cardInstallments) {
+            firstAdjustedInstallment.putIfAbsent(installment.getParentTransactionId(), installment);
+        }
+        List<TransactionResponseDTO> transactions = repository.findTransactionsByMonth(userId, start, end).stream()
+                .filter(entry -> entry.getType() == TransactionType.DESPESA
+                        || entry.getType() == TransactionType.RECEITA
+                        || isInvoicePaymentOut(entry))
+                .flatMap(entry -> reportEntry(entry, firstAdjustedInstallment))
+                .toList();
+        return Stream.concat(transactions.stream(), cardInstallments.stream())
+                .sorted(Comparator.comparing(TransactionResponseDTO::getDate).reversed())
+                .toList();
+    }
+
+    private Stream<TransactionResponseDTO> reportEntry(Transactions entry, Map<UUID, TransactionResponseDTO> adjustedInstallments) {
+        TransactionResponseDTO detail = TransactionResponseDTO.toBasicDTO(entry);
+        if (entry.getType() == TransactionType.PAGAMENTO_FATURA) {
+            return hasAdjustments(detail) ? Stream.of(detail) : Stream.empty();
+        }
+        boolean hasItems = detail.getItems() != null && !detail.getItems().isEmpty();
+        if (entry.getAccount().getType() != AccountType.CREDIT_CARD) {
+            return hasAdjustments(detail) || hasItems ? Stream.of(detail) : Stream.empty();
+        }
+        if (!hasItems) return Stream.empty();
+
+        BigDecimal itemsBase = detail.getItemsBaseAmount() != null ? detail.getItemsBaseAmount() : detail.getOriginalAmount();
+        TransactionResponseDTO installment = adjustedInstallments.get(entry.getId());
+        if (installment != null) {
+            installment.setItems(detail.getItems());
+            installment.setItemsBaseAmount(itemsBase);
+            return Stream.empty();
+        }
+        detail.setInterestAmount(null);
+        detail.setFineAmount(null);
+        detail.setSurchargeAmount(null);
+        detail.setDiscountAmount(null);
+        detail.setAmount(itemsBase);
+        detail.setOriginalAmount(itemsBase);
+        detail.setItemsBaseAmount(itemsBase);
+        return Stream.of(detail);
+    }
+
+    private TransactionResponseDTO installmentDetail(InstallmentPlan item) {
+        TransactionResponseDTO dto = new TransactionResponseDTO();
+        dto.setId(item.getId());
+        dto.setName(item.getName());
+        dto.setAmount(item.getAmount());
+        dto.setDate(item.getDate());
+        dto.setPaid(item.getPaid());
+        dto.setType(TransactionType.DESPESA);
+        dto.setParentTransactionId(item.getPurchaseId());
+        dto.applyAmounts(item.getAmounts(), item.getAmount());
+        return dto;
+    }
+
+    private static boolean hasAdjustments(TransactionResponseDTO detail) {
+        return isPositive(detail.getInterestAmount()) || isPositive(detail.getFineAmount())
+                || isPositive(detail.getSurchargeAmount()) || isPositive(detail.getDiscountAmount());
+    }
+
+    private boolean isInvoicePaymentOut(Transactions entry) {
+        return entry.getType() == TransactionType.PAGAMENTO_FATURA && Boolean.TRUE.equals(entry.getPaid())
+                && entry.getAccount().getType() != AccountType.CREDIT_CARD;
+    }
+
+    private static boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
+    }
 
     /**
      * Lista despesas pagas por categoria, exceto despesas de cartão de crédito.
@@ -62,7 +152,13 @@ public class DashboardServiceImp implements DashboardService {
     @Override
     public List<ChartDataDTO> getCreditCardExpensesByCategory(Long start, Long end) {
         periodValidator.validate(start, end);
-        return repository.getCreditCardExpensesByCategory(currentUserId(), start, end, TransactionType.DESPESA);
+        UUID userId = currentUserId();
+        List<ChartDataDTO> categories = repository.getCreditCardExpensesByCategory(userId, start, end, TransactionType.DESPESA);
+        BigDecimal invoiceAdjustments = repository.sumInvoiceAdjustments(userId, start, end);
+        if (!isPositive(invoiceAdjustments)) return categories;
+        List<ChartDataDTO> result = new ArrayList<>(categories);
+        result.add(new ChartDataDTO("Ajustes de fatura", invoiceAdjustments, "#B7384A"));
+        return result;
     }
 
     /**
@@ -105,7 +201,8 @@ public class DashboardServiceImp implements DashboardService {
         BigDecimal income = repository.getTotalByType(userId, TransactionType.RECEITA, start, end);
         BigDecimal expense = repository.getTotalByType(userId, TransactionType.DESPESA, start, end);
         income = projectionCalculator.nullToZero(income);
-        expense = projectionCalculator.nullToZero(expense);
+        expense = projectionCalculator.nullToZero(expense)
+                .add(projectionCalculator.nullToZero(repository.sumInvoiceAdjustments(userId, start, end)));
 
         return FinancialSummaryDTO.builder()
                 .totalIncome(income)

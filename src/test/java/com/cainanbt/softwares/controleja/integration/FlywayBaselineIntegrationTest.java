@@ -263,13 +263,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("10", current.getVersion().getVersion());
+        assertEquals("12", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                10,
+                12,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12') AND success = true",
                         Integer.class
                 )
         );
@@ -670,6 +670,14 @@ class FlywayBaselineIntegrationTest {
         ));
         columns.put("transactions", Set.of(
                 "amount",
+                "original_amount",
+                "interest_amount",
+                "fine_amount",
+                "surcharge_amount",
+                "discount_amount",
+                "items",
+                "items_base_amount",
+                "previous_settlement",
                 "current_odometer",
                 "efficiency",
                 "enabled",
@@ -714,6 +722,12 @@ class FlywayBaselineIntegrationTest {
         ));
         columns.put("installment_plan", Set.of(
                 "amount",
+                "original_amount",
+                "interest_amount",
+                "fine_amount",
+                "surcharge_amount",
+                "discount_amount",
+                "invoice_limit_restored",
                 "current_installment",
                 "enabled",
                 "fixed",

@@ -3,11 +3,14 @@ package com.cainanbt.softwares.controleja.services;
 import com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardFullSummaryDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.FinancialSummaryDTO;
+import com.cainanbt.softwares.controleja.dtos.responses.TransactionResponseDTO;
 
 import java.util.List;
 import java.util.UUID;
 
 public interface DashboardService {
+    List<TransactionResponseDTO> getTransactionDetails(Long start, Long end);
+
     /**
      * Lista despesas gerais pagas agrupadas por categoria.
      */

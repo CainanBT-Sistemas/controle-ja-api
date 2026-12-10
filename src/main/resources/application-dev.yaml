@@ -19,7 +19,7 @@ spring:
       hibernate:
         format_sql: false
   flyway:
-    enabled: ${DEV_FLYWAY_ENABLED:false}
+    enabled: ${DEV_FLYWAY_ENABLED:true}
 
 app:
   config:

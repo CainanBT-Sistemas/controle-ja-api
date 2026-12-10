@@ -60,6 +60,20 @@ public class BillingService {
         return tokens.accountId(user.getId());
     }
 
+    public List<PurchaseSummary> purchaseSummaries(Users user) {
+        requireEnabled();
+        Instant now = Instant.now();
+        return purchases.findTop20ByUserIdAndSupersededFalseOrderByActiveDescVerifiedAtDesc(user.getId())
+                .stream().map(purchase -> {
+                    Instant start = purchase.getStartsAt();
+                    Instant end = purchase.getExpiresAt();
+                    boolean active = purchase.isActive() && (start == null || !start.isAfter(now))
+                            && (!purchase.isSubscription() || (end != null && end.isAfter(now)));
+                    return new PurchaseSummary(purchase.getProductId(), purchase.getBasePlanId(),
+                            purchase.getOfficialState(), active, purchase.isSubscription(), end, purchase.getAutoRenew());
+                }).toList();
+    }
+
     public Result verify(Users user, PurchaseRequest request) {
         requireEnabled();
         return new Result(List.of(verifyPurchase(user, request, false)), canonicalEntitlements(user));
@@ -329,5 +343,7 @@ public class BillingService {
 
     public record Notification(String id, String type, PurchaseRequest purchase, boolean voided) {}
     public record PurchaseResult(String productId, String basePlanId, String state, boolean active, boolean acknowledged) {}
+    public record PurchaseSummary(String productId, String basePlanId, String state, boolean active,
+                                  boolean subscription, Instant expiresAt, Boolean autoRenew) {}
     public record Result(List<PurchaseResult> purchases, UserEntitlementsDTO entitlements) {}
 }

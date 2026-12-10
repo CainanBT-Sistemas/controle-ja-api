@@ -1,9 +1,11 @@
 package com.cainanbt.softwares.controleja.entities;
 
 import com.cainanbt.softwares.controleja.enums.DrivingPredominance;
+import com.cainanbt.softwares.controleja.dtos.TransactionItemDTO;
 import com.cainanbt.softwares.controleja.enums.FuelType;
 import com.cainanbt.softwares.controleja.enums.TransactionType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -21,10 +23,13 @@ import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.Where;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -60,6 +65,14 @@ public class Transactions {
     private TransactionType type;
     @Column(nullable = false)
     private BigDecimal amount;
+    @Embedded
+    private TransactionAmounts amounts;
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<TransactionItemDTO> items;
+    @Column(precision = 38, scale = 2)
+    private BigDecimal itemsBaseAmount;
+    @JdbcTypeCode(SqlTypes.JSON)
+    private SettlementSnapshot previousSettlement;
     @Column(nullable = false)
     private Boolean fixed;
     @Column(nullable = false)
@@ -116,4 +129,6 @@ public class Transactions {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "credit_card_id", nullable = true)
     private CreditCard creditCard;
+
+    public record SettlementSnapshot(BigDecimal amount, TransactionAmounts amounts, Long date) {}
 }

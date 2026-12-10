@@ -8,6 +8,8 @@ import com.cainanbt.softwares.controleja.entities.InstallmentPlan;
 import com.cainanbt.softwares.controleja.entities.Invoices;
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
 import com.cainanbt.softwares.controleja.entities.Transactions;
+import com.cainanbt.softwares.controleja.entities.TransactionAmounts;
+import com.cainanbt.softwares.controleja.services.transactions.TransactionComposition;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.AccountType;
 import com.cainanbt.softwares.controleja.enums.TransactionType;
@@ -105,11 +107,14 @@ public class CreditCardExpenseProcessor implements TransactionProcessor {
 
         for (int index = 0; index < installments; index++) {
             Invoices invoice = resolveInvoice(card, user, purchaseDate.plusMonths(index), dateNow);
-            BigDecimal installmentAmount = installmentAmounts.get(index);
+            TransactionAmounts portion = TransactionComposition.split(purchaseTransaction.getAmounts(), index, installments);
+            BigDecimal installmentAmount = portion == null ? installmentAmounts.get(index) : portion.effectiveAmount();
 
             invoice.setAmount(invoice.getAmount().add(installmentAmount));
             invoicesService.save(invoice);
-            installmentPlanService.save(buildInstallment(dto, user, purchaseTransaction, invoice, installmentAmount, index, installments, dateNow));
+            InstallmentPlan installment = buildInstallment(dto, user, purchaseTransaction, invoice, installmentAmount, index, installments, dateNow);
+            installment.setAmounts(portion);
+            installmentPlanService.save(installment);
         }
     }
 

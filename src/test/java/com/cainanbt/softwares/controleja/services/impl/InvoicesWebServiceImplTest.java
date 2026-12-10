@@ -26,6 +26,7 @@ import com.cainanbt.softwares.controleja.services.InstallmentPlanService;
 import com.cainanbt.softwares.controleja.services.InvoicesService;
 import com.cainanbt.softwares.controleja.services.TransactionService;
 import com.cainanbt.softwares.controleja.services.entitlements.EntitlementMutationGuard;
+import com.cainanbt.softwares.controleja.services.invoices.InvoiceTotalsCalculator;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
 import com.cainanbt.softwares.controleja.utils.SecurityContextUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +96,7 @@ public class InvoicesWebServiceImplTest {
         currentUser = Users.builder()
                 .id(UUID.randomUUID())
                 .build();
+        Mockito.lenient().when(transactionRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
@@ -1141,6 +1143,73 @@ public class InvoicesWebServiceImplTest {
 
             BadRequestException ex = assertThrows(BadRequestException.class, () -> service.processPayment(fixture.invoice.getId(), request));
             assertTrue(ex.getMessage().contains("A conta de pagamento não pode ser uma conta de cartão de crédito."));
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void processAndCancelPayment_whenPartialWithCharges_shouldSeparateCashRefundAndLimit() {
+        try (MockedStatic<SecurityContextUtils> mocked = Mockito.mockStatic(SecurityContextUtils.class)) {
+            mocked.when(SecurityContextUtils::getCurrentUser).thenReturn(currentUser);
+            InvoicePaymentFixture fixture = paymentFixture("60.00", "100.00");
+            fixture.card.setCurrentLimit(new BigDecimal("950.00"));
+            InstallmentPlan purchase = installment(fixture.invoice, "Compra", "100.00", false);
+            List<InstallmentPlan> invoiceItems = new ArrayList<>(List.of(purchase));
+            InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
+            request.setAccountId(fixture.sourceAccount.getId());
+            request.setAmount(new BigDecimal("60.00"));
+            request.setInterestAmount(new BigDecimal("9.00"));
+            request.setFineAmount(new BigDecimal("3.00"));
+
+            when(invoicesService.findByIdOrThrow(fixture.invoice.getId())).thenReturn(fixture.invoice);
+            when(installmentPlanService.findByInvoiceIdAndUserId(fixture.invoice.getId(), currentUser.getId()))
+                    .thenAnswer(invocation -> new ArrayList<>(invoiceItems));
+            when(installmentPlanService.save(any(InstallmentPlan.class))).thenAnswer(invocation -> {
+                InstallmentPlan item = invocation.getArgument(0);
+                invoiceItems.add(item);
+                return item;
+            });
+            when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
+            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(Category.builder().build());
+            when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
+                    .thenReturn(Optional.of(fixture.invoice));
+
+            InvoiceDetailsDTO paid = service.processPayment(fixture.invoice.getId(), request);
+
+            ArgumentCaptor<List<Transactions>> entries = ArgumentCaptor.forClass(List.class);
+            verify(transactionRepository).saveAll(entries.capture());
+            Transactions paymentOut = entries.getValue().get(0);
+            Transactions paymentIn = entries.getValue().get(1);
+            List<InstallmentPlan> linked = invoiceItems.stream().filter(item -> paymentOut.getId().equals(item.getPurchaseId())).toList();
+            assertEquals(new BigDecimal("72.00"), paymentOut.getAmount());
+            assertEquals(new BigDecimal("60.00"), paymentOut.getAmounts().originalAmount());
+            assertEquals(new BigDecimal("60.00"), paymentIn.getAmount());
+            assertEquals(new BigDecimal("928.00"), fixture.sourceAccount.getCurrentBalance());
+            assertEquals(new BigDecimal("1000.00"), fixture.card.getCurrentLimit());
+            assertEquals(new BigDecimal("112.00"), paid.getTotalAmount());
+            assertEquals(new BigDecimal("72.00"), paid.getPaidAmount());
+            assertEquals(new BigDecimal("40.00"), paid.getOpenAmount());
+            assertEquals(new BigDecimal("9.00"), paid.getInterestAmount());
+            assertEquals(new BigDecimal("3.00"), paid.getFineAmount());
+            assertEquals(2, linked.stream().filter(InvoiceTotalsCalculator::isChargeItem).count());
+            assertEquals(new BigDecimal("100.00"), purchase.getAmount());
+
+            when(transactionRepository.findByIdIncludingDeleted(paymentOut.getId())).thenReturn(Optional.of(paymentOut));
+            when(transactionRepository.findTransferChildByParentId(paymentOut.getId())).thenReturn(Optional.of(paymentIn));
+            when(installmentPlanService.findByPurchaseIdAndUserId(paymentOut.getId(), currentUser.getId())).thenReturn(linked);
+
+            InvoiceDetailsDTO reopened = service.cancelPayment(paymentOut.getId());
+
+            assertEquals(new BigDecimal("1000.00"), fixture.sourceAccount.getCurrentBalance());
+            assertEquals(new BigDecimal("0.00"), fixture.cardAccount.getCurrentBalance());
+            assertEquals(new BigDecimal("950.00"), fixture.card.getCurrentLimit());
+            assertEquals(new BigDecimal("100.00"), reopened.getOpenAmount());
+            assertEquals(BigDecimal.ZERO, reopened.getInterestAmount());
+            assertEquals(BigDecimal.ZERO, reopened.getFineAmount());
+            assertTrue(linked.stream().allMatch(item -> item.getDeletedAt() != null));
+            assertNull(purchase.getDeletedAt());
+            assertThrows(BadRequestException.class, () -> service.cancelPayment(paymentOut.getId()));
+            assertEquals(new BigDecimal("1000.00"), fixture.sourceAccount.getCurrentBalance());
         }
     }
 

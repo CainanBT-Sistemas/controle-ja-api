@@ -50,6 +50,12 @@ public class RecurrenceRuleServiceImpl implements RecurrenceRuleService {
                 new EntityNotFoundException(ConstsMessages.ERROR_TITLE, RECURRENCE_RULE_NOT_FOUND));
     }
 
+    @Override
+    public RecurrenceRule findByIdForUpdateOrThrow(UUID id) {
+        return repository.findByIdForUpdate(id).orElseThrow(() ->
+                new EntityNotFoundException(ConstsMessages.ERROR_TITLE, RECURRENCE_RULE_NOT_FOUND));
+    }
+
     /**
      * Carrega regras ativas de um usuario com os relacionamentos necessarios para projecao.
      */

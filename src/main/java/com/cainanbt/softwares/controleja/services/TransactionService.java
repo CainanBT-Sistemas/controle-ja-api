@@ -33,7 +33,7 @@ public interface TransactionService {
 
     void adjustBalance(UUID accountId, BigDecimal newBalance);
 
-    void generateProjectionsByRuleId(UUID ruleId, LocalDate limitDate);
+    void generateProjectionsByRuleId(UUID ruleId, UUID userId, LocalDate limitDate);
 
     List<TransactionResponseDTO> listLastTransactionsDTO(Long start, Long end);
 
