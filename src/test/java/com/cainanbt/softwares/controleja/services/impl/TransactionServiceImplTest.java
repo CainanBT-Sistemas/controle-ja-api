@@ -98,6 +98,8 @@ class TransactionServiceImplTest {
     private InvoiceDateService invoiceDateService;
     @Mock
     private EntitlementMutationGuard entitlementGuard;
+    @Mock
+    private com.cainanbt.softwares.controleja.services.transactions.ItemReceiptService itemReceipts;
 
     @InjectMocks
     private TransactionServiceImpl service;

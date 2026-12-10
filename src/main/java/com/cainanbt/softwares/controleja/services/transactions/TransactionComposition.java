@@ -74,7 +74,17 @@ public final class TransactionComposition {
             throw invalid("A soma dos itens não pode exceder o valor original.");
         }
         if (requested != null) {
-            owner.setItems(requested.stream().map(item -> new TransactionItemDTO(item.name().strip(), item.amount())).toList());
+            java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+            owner.setItems(requested.stream().map(item -> {
+                java.util.UUID id = item.id();
+                if (id == null && owner.getItems() != null) {
+                    id = owner.getItems().stream().filter(old -> old.name().equals(item.name()) && !ids.contains(old.id()))
+                            .map(TransactionItemDTO::id).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                }
+                if (id == null) id = java.util.UUID.randomUUID();
+                if (!ids.add(id)) throw invalid("Os identificadores dos itens devem ser únicos.");
+                return new TransactionItemDTO(item.name().strip(), item.amount(), id);
+            }).toList());
         }
     }
 
