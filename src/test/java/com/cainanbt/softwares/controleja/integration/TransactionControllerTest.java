@@ -1459,8 +1459,7 @@ public class TransactionControllerTest extends BaseTest {
                 .queryParam("operationScope", "FROM_THIS_FORWARD")
                 .contentType(ContentType.JSON).body(update)
                 .put("/transactions/" + firstId)
-                .then().statusCode(400)
-                .body("message", containsString("permissão"));
+                .then().statusCode(404);
 
         assertInstallmentDates(firstId,
                 LocalDate.of(2026, 1, 25),

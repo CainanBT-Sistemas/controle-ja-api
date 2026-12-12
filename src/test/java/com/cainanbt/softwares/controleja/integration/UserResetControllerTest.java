@@ -192,29 +192,29 @@ public class UserResetControllerTest extends BaseTest {
                 VALUES (500.00, true, 7, false, 2026, ?, ?, ?, ?, ?)
                 """, now, now, cardId, invoiceId, userId);
         jdbc.update("""
-                INSERT INTO transactions (amount, enabled, fixed, paid, created_at, date, account_id, category_id, credit_card_id, target_invoice_id, id, user_id, name, type)
-                VALUES (500.00, true, false, false, ?, ?, ?, ?, ?, ?, ?, ?, 'Compra Reset', 'DESPESA')
+                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, credit_card_id, target_invoice_id, id, user_id, name, type)
+                VALUES (500.00, true, false, false, false, false, 0, ?, ?, ?, ?, ?, ?, ?, ?, 'Compra Reset', 'DESPESA')
                 """, now, now, mirrorAccountId, expenseCategoryId, cardId, invoiceId, purchaseId, userId);
         jdbc.update("""
                 INSERT INTO installment_plan (amount, current_installment, enabled, fixed, paid, total_installments_plan, created_at, date, id, invoices_id, purchase_id, user_id, name, type, advance_operation_id, advanced_from_invoice_id)
                 VALUES (500.00, 1, true, false, false, 1, ?, ?, ?, ?, ?, ?, 'Parcela Reset', 'DESPESA', ?, ?)
                 """, now, now, installmentId, invoiceId, purchaseId, userId, UUID.randomUUID(), invoiceId);
         jdbc.update("""
-                INSERT INTO transactions (amount, enabled, fixed, paid, created_at, date, account_id, category_id, target_invoice_id, id, user_id, name, type)
-                VALUES (100.00, true, false, true, ?, ?, ?, ?, ?, ?, ?, 'Pagamento Reset', 'PAGAMENTO_FATURA')
+                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, target_invoice_id, id, user_id, name, type)
+                VALUES (100.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, ?, 'Pagamento Reset', 'PAGAMENTO_FATURA')
                 """, now, now, defaultAccountId, expenseCategoryId, invoiceId, paymentTransactionId, userId);
         jdbc.update("UPDATE invoicess SET transaction_id = ? WHERE id = ?", paymentTransactionId, invoiceId);
         jdbc.update("""
-                INSERT INTO transactions (amount, enabled, fixed, paid, created_at, date, account_id, category_id, recurrence_rule_id, vehicle_id, gas_station_id, current_odometer, liters, fuel_type, efficiency, id, user_id, name, type)
-                VALUES (100.00, true, false, true, ?, ?, ?, ?, ?, ?, ?, 1000.00, 40.0, 'GASOLINA', 10.0, ?, ?, 'Despesa Reset', 'DESPESA')
+                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, recurrence_rule_id, vehicle_id, gas_station_id, current_odometer, liters, fuel_type, efficiency, id, user_id, name, type)
+                VALUES (100.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, ?, 1000.00, 40.0, 'GASOLINA', 10.0, ?, ?, 'Despesa Reset', 'DESPESA')
                 """, now, now, accountId, expenseCategoryId, recurrenceRuleId, vehicleId, gasStationId, UUID.randomUUID(), userId);
         jdbc.update("""
-                INSERT INTO transactions (amount, enabled, fixed, paid, created_at, date, account_id, category_id, id, user_id, name, type)
-                VALUES (50.00, true, false, true, ?, ?, ?, ?, ?, ?, 'Transferencia Saida Reset', 'TRANSFERENCIA_SAIDA')
+                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, id, user_id, name, type)
+                VALUES (50.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, 'Transferencia Saida Reset', 'TRANSFERENCIA_SAIDA')
                 """, now, now, accountId, transferCategoryId, transferOutId, userId);
         jdbc.update("""
-                INSERT INTO transactions (amount, enabled, fixed, paid, created_at, date, account_id, category_id, parent_transaction_id, id, user_id, name, type)
-                VALUES (50.00, true, false, true, ?, ?, ?, ?, ?, ?, ?, 'Transferencia Entrada Reset', 'TRANSFERENCIA_ENTRADA')
+                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, parent_transaction_id, id, user_id, name, type)
+                VALUES (50.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, ?, 'Transferencia Entrada Reset', 'TRANSFERENCIA_ENTRADA')
                 """, now, now, defaultAccountId, transferCategoryId, transferOutId, transferInId, userId);
 
         assertNotEquals(0, count("SELECT COUNT(*) FROM transactions WHERE user_id = ?", userId));

@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Controle Ja API local" type="Application" factoryName="Application">
+    <envs><env name="SPRING_CONFIG_IMPORT" value="file:D:/Desenvolvimento/ControleJa-arquivo-local/.local-run/api-intellij.properties" /><env name="SPRING_PROFILES_ACTIVE" value="dev" /></envs>
+    <option name="MAIN_CLASS_NAME" value="com.cainanbt.softwares.controleja.ControlejaApplication" />
+    <module name="controleja" />
+    <method v="2"><option name="Make" enabled="true" /></method>
+  </configuration>
+</component>
