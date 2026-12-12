@@ -14,6 +14,7 @@ import com.cainanbt.softwares.controleja.dtos.responses.CategoryResponseDTO;
 import com.cainanbt.softwares.controleja.enums.AccountType;
 import com.cainanbt.softwares.controleja.enums.RecurrenceFrequency;
 import com.cainanbt.softwares.controleja.enums.TransactionType;
+import com.cainanbt.softwares.controleja.services.AccountActionEmailSender;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
 import com.cainanbt.softwares.controleja.workers.RecurrenceWorkerService;
 import io.restassured.http.ContentType;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
@@ -45,6 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TransactionControllerTest extends BaseTest {
 
+    @MockBean
+    private AccountActionEmailSender accountActionEmailSender;
+
     @Autowired
     private RecurrenceWorkerService workerService;
     @Autowired
@@ -57,6 +62,177 @@ public class TransactionControllerTest extends BaseTest {
     private UUID walletId;
     private UUID bankId;
     private UUID categoryId;
+
+    @Test
+    void paginatesStatementWithStableTiesAndGlobalSummary() {
+        long date = DateUtils.localDateToEpoch(LocalDate.of(2025, 6, 10));
+        UUID first = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        UUID second = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID third = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        insertStatementRow(first, date, "DESPESA", "café 100%", walletId, null, null);
+        insertStatementRow(second, date, "RECEITA", "CAFÉ 100%", walletId, null, null);
+        insertStatementRow(third, date, "DESPESA", "café 100x", walletId, null, null);
+
+        String cursor = given().header("Authorization", "Bearer " + token)
+                .queryParam("start", date).queryParam("end", date)
+                .queryParam("q", "CAFÉ 100%").queryParam("limit", 1)
+                .get("/transactions/page").then().statusCode(200)
+                .body("items[0].id", is(first.toString()))
+                .body("summary.totalIncome", is(10.0f))
+                .body("summary.totalExpense", is(10.0f))
+                .body("summary.balance", is(0.0f))
+                .extract().path("nextCursor");
+
+        String otherEmail = "statement_" + UUID.randomUUID() + "@test.com";
+        InsertUpdateUserDTO otherUser = new InsertUpdateUserDTO();
+        otherUser.setUsername("Outro usuário");
+        otherUser.setEmail(otherEmail);
+        otherUser.setPassword("123456");
+        given().contentType(ContentType.JSON).body(otherUser).post("/users/register").then().statusCode(200);
+        verifyEmail(otherEmail);
+        UserLoginDTO otherLogin = UserLoginDTO.builder().email(otherEmail).password("123456").build();
+        String otherToken = given().contentType(ContentType.JSON).body(otherLogin).post("/auth")
+                .then().statusCode(200).extract().path("tokens.accessToken");
+        given().header("Authorization", "Bearer " + otherToken)
+                .queryParam("start", date).queryParam("end", date).queryParam("q", "CAFÉ 100%")
+                .queryParam("cursor", cursor).get("/transactions/page").then().statusCode(400);
+        given().header("Authorization", "Bearer " + otherToken)
+                .queryParam("start", date).queryParam("end", date)
+                .get("/transactions/page").then().statusCode(200).body("items", hasSize(0));
+
+        UUID newer = UUID.fromString("00000000-0000-0000-0000-000000000004");
+        insertStatementRow(newer, date, "DESPESA", "café 100%", walletId, null, null);
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", date).queryParam("end", date)
+                .queryParam("q", "café 100%").queryParam("limit", 1).queryParam("cursor", cursor)
+                .get("/transactions/page").then().statusCode(200)
+                .body("items[0].id", is(second.toString()))
+                .body("nextCursor", nullValue()).body("summary", nullValue());
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", date).queryParam("end", date)
+                .queryParam("q", "different").queryParam("cursor", cursor)
+                .get("/transactions/page").then().statusCode(400);
+    }
+
+    @Test
+    void resolvesTransferCounterpartOutsideThePageAndFiltersByBothAccounts() {
+        long date = DateUtils.localDateToEpoch(LocalDate.of(2025, 6, 10));
+        UUID outgoing = UUID.randomUUID();
+        UUID incoming = UUID.randomUUID();
+        insertStatementRow(outgoing, date, "TRANSFERENCIA_SAIDA", "envio", walletId, null, null);
+        insertStatementRow(incoming, date + 1, "TRANSFERENCIA_ENTRADA", "envio", bankId, outgoing, null);
+        UUID deleted = UUID.randomUUID();
+        insertStatementRow(deleted, date, "TRANSFERENCIA_ENTRADA", "excluída", bankId, outgoing, date);
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", date).queryParam("end", date).queryParam("accountIds", bankId)
+                .get("/transactions/page").then().statusCode(200).body("items", hasSize(1))
+                .body("items[0].id", is(outgoing.toString()))
+                .body("summary.totalExpense", is(10.0f));
+
+        given().header("Authorization", "Bearer " + token)
+                .get("/transactions/" + outgoing + "/counterpart").then().statusCode(200)
+                .body("id", is(incoming.toString())).body("accountId", is(bankId.toString()));
+
+        given().header("Authorization", "Bearer " + token)
+                .get("/transactions/" + incoming + "/counterpart").then().statusCode(200)
+                .body("id", is(outgoing.toString()));
+
+        given().header("Authorization", "Bearer " + token)
+                .get("/transactions/" + deleted + "/counterpart").then().statusCode(404);
+    }
+
+    @Test
+    void paginatesInvoicesAndTransactionsInOneOrder() {
+        long savedDueDate = DateUtils.localDateToEpoch(LocalDate.of(2025, 6, 15));
+        long effectiveDueDate = DateUtils.localDateToEpoch(LocalDate.of(2025, 6, 16));
+        UUID cardAccount = createCreditCardAux("Cartão da página", new BigDecimal("1000"));
+        UUID card = jdbcTemplate.queryForObject("SELECT id FROM credit_cards WHERE account_id = ?",
+                UUID.class, cardAccount);
+        UUID invoice = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO invoicess (id, user_id, credit_card_id, month, year, expiration_date,
+                    created_at, amount, enabled, paid)
+                VALUES (?, ?, ?, 6, 2025, ?, 1, 25, true, false),
+                       (?, ?, ?, 7, 2025, ?, 1, 0, true, false)
+                """, invoice, userId, card, savedDueDate, UUID.randomUUID(), userId, card, savedDueDate);
+        UUID cashExpense = UUID.randomUUID();
+        insertStatementRow(cashExpense, effectiveDueDate, "DESPESA", "débito", walletId, null, null);
+        insertStatementRow(UUID.randomUUID(), effectiveDueDate, "DESPESA", "compra no cartão",
+                cardAccount, null, null);
+        UUID excludedIncome = UUID.randomUUID();
+        insertStatementRow(excludedIncome, effectiveDueDate, "RECEITA", "receita controlada", walletId, null, null);
+        jdbcTemplate.update("UPDATE transactions SET track_item_receipts = true WHERE id = ?", excludedIncome);
+        UUID payment = UUID.randomUUID();
+        insertStatementRow(payment, savedDueDate, "PAGAMENTO_FATURA", "pagamento", walletId, null, null);
+
+        var legacy = given().header("Authorization", "Bearer " + token)
+                .queryParam("start", savedDueDate).queryParam("end", effectiveDueDate)
+                .get("/transactions").then().statusCode(200).extract().jsonPath();
+        assertEquals(4, legacy.getList("id").size());
+        assertTrue(legacy.getList("id").contains(invoice.toString()));
+
+        UUID otherCategory = UUID.randomUUID();
+        String cursor = given().header("Authorization", "Bearer " + token)
+                .queryParam("start", savedDueDate).queryParam("end", effectiveDueDate)
+                .queryParam("type", "DESPESA").queryParam("categoryIds", categoryId + "," + otherCategory)
+                .queryParam("limit", 1)
+                .get("/transactions/page").then().statusCode(200)
+                .body("items[0].id", is(cashExpense.toString())).body("summary.totalExpense", is(35.0f))
+                .extract().path("nextCursor");
+        assertTrue(cursor != null && !cursor.isBlank());
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", savedDueDate).queryParam("end", effectiveDueDate)
+                .queryParam("type", "DESPESA").queryParam("categoryIds", otherCategory + "," + categoryId)
+                .queryParam("limit", 1).queryParam("cursor", cursor)
+                .get("/transactions/page").then().statusCode(200)
+                .body("items[0].id", is(invoice.toString())).body("nextCursor", nullValue());
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", savedDueDate).queryParam("end", savedDueDate)
+                .queryParam("q", "CARTÃO DA PÁGINA - JUNHO").queryParam("type", "DESPESA")
+                .queryParam("categoryIds", UUID.randomUUID()).queryParam("accountIds", cardAccount)
+                .get("/transactions/page").then().statusCode(200).body("items", hasSize(1))
+                .body("items[0].id", is(invoice.toString()))
+                .body("items[0].date", is(effectiveDueDate)).body("items[0].categoryId", nullValue())
+                .body("items[0].categoryName", is("Fatura de Cartão"))
+                .body("summary.totalExpense", is(25.0f)).body("nextCursor", nullValue());
+
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", savedDueDate).queryParam("end", effectiveDueDate)
+                .get("/transactions/page").then().statusCode(200).body("items", hasSize(4))
+                .body("summary.totalIncome", is(0)).body("summary.totalExpense", is(45.0f));
+    }
+
+    @Test
+    void rejectsInvalidPageArgumentsAndUnauthenticatedAccess() {
+        given().queryParam("start", 1).queryParam("end", 2)
+                .get("/transactions/page").then().statusCode(401);
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", 2).queryParam("end", 1)
+                .get("/transactions/page").then().statusCode(400);
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", 1).queryParam("end", 2).queryParam("limit", 101)
+                .get("/transactions/page").then().statusCode(400);
+        given().header("Authorization", "Bearer " + token)
+                .queryParam("start", 1).queryParam("end", 2).queryParam("cursor", "invalid")
+                .get("/transactions/page").then().statusCode(400);
+    }
+
+
+    private void insertStatementRow(UUID id, long date, String type, String name, UUID account,
+                                    UUID parent, Long deletedAt) {
+        jdbcTemplate.update("""
+                INSERT INTO transactions (id, user_id, account_id, category_id, name, type, amount,
+                    date, created_at, enabled, fixed, paid, parent_transaction_id, deleted_at,
+                    track_item_receipts, item_receipts_closed, item_receipts_applied_amount)
+                VALUES (?, ?, ?, ?, ?, ?, 10, ?, 1, true, false, false, ?, ?, false, false, 0)
+                """, id, userId, account, categoryId, name, type, date, parent, deletedAt);
+    }
+
 
     @BeforeEach
     void setupUserAndData() {
@@ -170,6 +346,10 @@ public class TransactionControllerTest extends BaseTest {
 
         given().header("Authorization", "Bearer " + otherToken)
                 .get("/transactions/" + transactionId).then().statusCode(404);
+
+        String outgoing = createTransfer("Transferência privada", BigDecimal.TEN);
+        given().header("Authorization", "Bearer " + otherToken)
+                .get("/transactions/" + outgoing + "/counterpart").then().statusCode(404);
         given().header("Authorization", "Bearer " + token)
                 .get("/transactions/" + transactionId).then().statusCode(200)
                 .body("name", is("Despesa privada"));

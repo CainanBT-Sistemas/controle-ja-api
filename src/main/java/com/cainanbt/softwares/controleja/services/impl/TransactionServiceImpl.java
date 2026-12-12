@@ -189,24 +189,28 @@ public class TransactionServiceImpl implements TransactionService {
         for (Invoices inv : invoices) {
             if (inv.getAmount().compareTo(BigDecimal.ZERO) <= 0) continue;
 
-            TransactionResponseDTO dto = new TransactionResponseDTO();
-            dto.setId(inv.getId());
-
-            String monthName = Month.of(inv.getMonth()).getDisplayName(TextStyle.FULL, new Locale("pt", "BR"));
-            String formattedMonth = monthName.substring(0, 1).toUpperCase() + monthName.substring(1);
-            dto.setName("Fatura " + inv.getCreditCard().getName() + " - " + formattedMonth);
-
-            dto.setAmount(inv.getAmount());
-            dto.setDate(canonicalInvoiceExpirationDate(inv));
-            dto.setPaid(inv.getPaid());
-            dto.setType(TransactionType.DESPESA);
-
-            dto.setAccountId(inv.getCreditCard().getAccounts().getId());
-            dto.setAccountName(inv.getCreditCard().getName());
-            dto.setCategoryName("Fatura de Cartão");
-
-            responseList.add(dto);
+            responseList.add(toStatementInvoice(inv, canonicalInvoiceExpirationDate(inv)));
         }
+    }
+
+    static String statementInvoiceMonth(Month month) {
+        String name = month.getDisplayName(TextStyle.FULL, new Locale("pt", "BR"));
+        return name.substring(0, 1).toUpperCase() + name.substring(1);
+    }
+
+    TransactionResponseDTO toStatementInvoice(Invoices invoice, Long date) {
+        TransactionResponseDTO dto = new TransactionResponseDTO();
+        dto.setId(invoice.getId());
+        dto.setName("Fatura " + invoice.getCreditCard().getName() + " - " +
+                statementInvoiceMonth(Month.of(invoice.getMonth())));
+        dto.setAmount(invoice.getAmount());
+        dto.setDate(date);
+        dto.setPaid(invoice.getPaid());
+        dto.setType(TransactionType.DESPESA);
+        dto.setAccountId(invoice.getCreditCard().getAccounts().getId());
+        dto.setAccountName(invoice.getCreditCard().getName());
+        dto.setCategoryName("Fatura de Cartão");
+        return dto;
     }
 
     private Long canonicalInvoiceExpirationDate(Invoices invoice) {
@@ -301,7 +305,7 @@ public class TransactionServiceImpl implements TransactionService {
                 .toList();
     }
 
-    private TransactionResponseDTO toBasicDTOWithSeriesInfo(Transactions transaction) {
+    TransactionResponseDTO toBasicDTOWithSeriesInfo(Transactions transaction) {
         TransactionResponseDTO dto = TransactionResponseDTO.toBasicDTO(transaction);
         applyStandardInstallmentSeriesInfo(dto, transaction);
         return dto;
