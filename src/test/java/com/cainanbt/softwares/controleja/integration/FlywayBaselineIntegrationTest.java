@@ -45,6 +45,8 @@ class FlywayBaselineIntegrationTest {
                     .withPassword("controleja");
 
     private static final Set<String> DOMAIN_TABLES = Set.of(
+            "internal_notices",
+            "internal_notice_reads",
             "users",
             "accounts",
             "category",
@@ -66,6 +68,9 @@ class FlywayBaselineIntegrationTest {
     private static final Map<String, Set<String>> EXPECTED_COLUMNS = expectedColumns();
 
     private static final Set<String> EXPECTED_FOREIGN_KEYS = Set.of(
+            "internal_notices_recipient_id_fkey",
+            "internal_notice_reads_notice_id_fkey",
+            "internal_notice_reads_user_id_fkey",
             "fk_accounts_user",
             "fk_category_parent",
             "fk_category_user",
@@ -102,6 +107,8 @@ class FlywayBaselineIntegrationTest {
     );
 
     private static final Set<String> EXPECTED_INDEXES = Set.of(
+            "idx_internal_notices_recipient_date",
+            "idx_internal_notice_reads_notice",
             "idx_users_email_deleted",
             "idx_users_enabled_locked_deleted",
             "idx_accounts_user_deleted_type",
@@ -235,7 +242,7 @@ class FlywayBaselineIntegrationTest {
                     )
             );
             assertEquals(
-                    23,
+                    27,
                     jdbc.queryForObject(
                             "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                             Integer.class,
@@ -270,13 +277,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("13", current.getVersion().getVersion());
+        assertEquals("15", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                13,
+                15,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15') AND success = true",
                         Integer.class
                 )
         );
@@ -426,7 +433,7 @@ class FlywayBaselineIntegrationTest {
                 )
         );
         assertEquals(
-                23,
+                27,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                         Integer.class,
@@ -776,6 +783,8 @@ class FlywayBaselineIntegrationTest {
                 "profile",
                 "reason"
         ));
+        columns.put("internal_notices", Set.of("id", "recipient_id", "type", "title", "body", "created_at"));
+        columns.put("internal_notice_reads", Set.of("user_id", "notice_id"));
         return Map.copyOf(columns);
     }
 }
