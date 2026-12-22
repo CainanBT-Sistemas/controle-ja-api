@@ -1170,7 +1170,7 @@ public class InvoicesWebServiceImplTest {
                 return item;
             });
             when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
-            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(Category.builder().build());
+            when(categoryService.findTransferCategory(currentUser)).thenReturn(Category.builder().build());
             when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
                     .thenReturn(Optional.of(fixture.invoice));
 
@@ -1222,7 +1222,7 @@ public class InvoicesWebServiceImplTest {
             InvoicePaymentFixture fixture = paymentFixture("50.00", "100.00");
             fixture.invoice.setPaid(false);
             InstallmentPlan purchase = installment(fixture.invoice, "Compra", "100.00", false);
-            Category category = Category.builder().id(UUID.randomUUID()).name("Transfêrencia").user(currentUser).build();
+            Category category = Category.builder().id(UUID.randomUUID()).name("Transferência").user(currentUser).build();
             InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
             request.setAccountId(fixture.sourceAccount.getId());
             request.setAmount(new BigDecimal("100.00"));
@@ -1237,7 +1237,7 @@ public class InvoicesWebServiceImplTest {
                 return invocation.getArgument(0);
             }).when(installmentPlanService).save(any(InstallmentPlan.class));
             when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
-            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(category);
+            when(categoryService.findTransferCategory(currentUser)).thenReturn(category);
             when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
                     .thenReturn(Optional.of(fixture.invoice));
 
@@ -1258,6 +1258,7 @@ public class InvoicesWebServiceImplTest {
             verify(transactionRepository).saveAll(transactionCaptor.capture());
             assertEquals("Pagamento Fatura Card", transactionCaptor.getValue().get(0).getName());
             assertEquals("Pagamento total", transactionCaptor.getValue().get(0).getDescription());
+            transactionCaptor.getValue().forEach(entry -> assertEquals(category, entry.getCategory()));
         }
     }
 
@@ -1272,7 +1273,7 @@ public class InvoicesWebServiceImplTest {
             fixture.invoice.setYear(2026);
             fixture.invoice.setPaid(false);
             InstallmentPlan purchase = installment(fixture.invoice, "Compra", "100.00", false);
-            Category category = Category.builder().id(UUID.randomUUID()).name("Transfêrencia").user(currentUser).build();
+            Category category = Category.builder().id(UUID.randomUUID()).name("Transferência").user(currentUser).build();
             InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
             request.setAccountId(fixture.sourceAccount.getId());
             request.setAmount(new BigDecimal("100.00"));
@@ -1287,7 +1288,7 @@ public class InvoicesWebServiceImplTest {
                 return invocation.getArgument(0);
             }).when(installmentPlanService).save(any(InstallmentPlan.class));
             when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
-            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(category);
+            when(categoryService.findTransferCategory(currentUser)).thenReturn(category);
             when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
                     .thenReturn(Optional.of(fixture.invoice));
 
@@ -1314,7 +1315,7 @@ public class InvoicesWebServiceImplTest {
             InvoicePaymentFixture fixture = paymentFixture("40.00", "100.00");
             fixture.invoice.setPaid(false);
             InstallmentPlan purchase = installment(fixture.invoice, "Compra", "100.00", false);
-            Category category = Category.builder().id(UUID.randomUUID()).name("Transfêrencia").user(currentUser).build();
+            Category category = Category.builder().id(UUID.randomUUID()).name("Transferência").user(currentUser).build();
             InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
             request.setAccountId(fixture.sourceAccount.getId());
             request.setAmount(new BigDecimal("40.00"));
@@ -1329,7 +1330,7 @@ public class InvoicesWebServiceImplTest {
                 return invocation.getArgument(0);
             }).when(installmentPlanService).save(any(InstallmentPlan.class));
             when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
-            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(category);
+            when(categoryService.findTransferCategory(currentUser)).thenReturn(category);
             when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
                     .thenReturn(Optional.of(fixture.invoice));
 
@@ -1359,7 +1360,7 @@ public class InvoicesWebServiceImplTest {
             fixture.invoice.setPaid(false);
             InstallmentPlan purchase = installment(fixture.invoice, "Compra", "100.00", false);
             InstallmentPlan previousPayment = paymentCredit(UUID.randomUUID(), fixture.invoice, "30.00");
-            Category category = Category.builder().id(UUID.randomUUID()).name("Transfêrencia").user(currentUser).build();
+            Category category = Category.builder().id(UUID.randomUUID()).name("Transferência").user(currentUser).build();
             InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
             request.setAccountId(fixture.sourceAccount.getId());
             request.setAmount(new BigDecimal("40.00"));
@@ -1374,7 +1375,7 @@ public class InvoicesWebServiceImplTest {
                 return invocation.getArgument(0);
             }).when(installmentPlanService).save(any(InstallmentPlan.class));
             when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
-            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(category);
+            when(categoryService.findTransferCategory(currentUser)).thenReturn(category);
             when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
                     .thenReturn(Optional.of(fixture.invoice));
 
@@ -1394,7 +1395,7 @@ public class InvoicesWebServiceImplTest {
             fixture.invoice.setPaid(false);
             InstallmentPlan purchase = installment(fixture.invoice, "Compra", "100.00", false);
             InstallmentPlan previousPayment = paymentCredit(UUID.randomUUID(), fixture.invoice, "40.00");
-            Category category = Category.builder().id(UUID.randomUUID()).name("Transfêrencia").user(currentUser).build();
+            Category category = Category.builder().id(UUID.randomUUID()).name("Transferência").user(currentUser).build();
             InvoicePaymentRequestDTO request = new InvoicePaymentRequestDTO();
             request.setAccountId(fixture.sourceAccount.getId());
             request.setAmount(new BigDecimal("60.00"));
@@ -1409,7 +1410,7 @@ public class InvoicesWebServiceImplTest {
                 return invocation.getArgument(0);
             }).when(installmentPlanService).save(any(InstallmentPlan.class));
             when(accountsService.findByIdOrThrow(fixture.sourceAccount.getId())).thenReturn(fixture.sourceAccount);
-            when(categoryService.findCategoryByUserAndName(currentUser, "Transfêrencia")).thenReturn(category);
+            when(categoryService.findTransferCategory(currentUser)).thenReturn(category);
             when(invoicesService.findByCreditCardIdAndMonthAndYear(fixture.card.getId(), fixture.invoice.getMonth(), fixture.invoice.getYear()))
                     .thenReturn(Optional.of(fixture.invoice));
 
@@ -1851,7 +1852,7 @@ public class InvoicesWebServiceImplTest {
                 .creditCard(card)
                 .user(currentUser)
                 .build();
-        Category category = Category.builder().id(UUID.randomUUID()).name("Transfêrencia").user(currentUser).build();
+        Category category = Category.builder().id(UUID.randomUUID()).name("Transferência").user(currentUser).build();
         Transactions paymentOut = Transactions.builder()
                 .id(UUID.randomUUID())
                 .name("Pagamento Fatura Card")
