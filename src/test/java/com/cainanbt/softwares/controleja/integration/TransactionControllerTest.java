@@ -43,6 +43,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TransactionControllerTest extends BaseTest {
@@ -1864,6 +1865,344 @@ public class TransactionControllerTest extends BaseTest {
                 )
                 SELECT count(*) - 1 FROM waiting
                 """, Integer.class, rootPid);
+    }
+
+    @Test
+    @DisplayName("Despesa fixa no cartao projeta uma cobranca 1/1 fixa por fatura e consome limite so da primeira")
+    void shouldProjectFixedCreditCardExpenseMonthlyConsumingLimitOnlyOnce() {
+        UUID cardAccount = createCreditCardAux("Cartao Fixo", new BigDecimal("1000.00"));
+
+        TransactionDTO fixed = new TransactionDTO();
+        fixed.setName("Assinatura");
+        fixed.setType(TransactionType.DESPESA);
+        fixed.setAmount(new BigDecimal("100.00"));
+        fixed.setDate(DateUtils.localDateToEpoch(LocalDate.now(DateUtils.zoneId)));
+        fixed.setPaid(false);
+        fixed.setIsFixed(true);
+        fixed.setRecurrenceFrequency(RecurrenceFrequency.MONTHLY);
+        fixed.setAccountId(cardAccount);
+        fixed.setCategoryId(categoryId);
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(fixed).post("/transactions")
+                .then().statusCode(200);
+
+        List<Map<String, Object>> items = jdbcTemplate.queryForList("""
+                SELECT ip.name, ip.fixed, ip.current_installment, ip.total_installments_plan, ip.amount,
+                       i.id AS invoice_id, i.year, i.month
+                FROM installment_plan ip
+                JOIN invoicess i ON i.id = ip.invoices_id
+                JOIN credit_cards c ON c.id = i.credit_card_id
+                WHERE c.account_id = ? AND ip.deleted_at IS NULL
+                ORDER BY i.year, i.month
+                """, cardAccount);
+
+        // compra + 12 projecoes mensais (limite de 1 ano), uma por fatura
+        assertEquals(13, items.size());
+        assertEquals(13, items.stream().map(item -> item.get("invoice_id")).distinct().count());
+        for (Map<String, Object> item : items) {
+            assertEquals("Assinatura", item.get("name"));
+            assertEquals(true, item.get("fixed"));
+            assertEquals(1, item.get("current_installment"));
+            assertEquals(1, item.get("total_installments_plan"));
+            assertEquals(0, new BigDecimal("100.00").compareTo((BigDecimal) item.get("amount")));
+        }
+
+        UUID firstInvoice = (UUID) items.get(0).get("invoice_id");
+        assertEquals(0, new BigDecimal("900.00").compareTo(invoiceCardLimit(firstInvoice)));
+    }
+
+    @Test
+    @DisplayName("Editar item de fatura sem enviar a data salva em ONLY_THIS e FROM_THIS_FORWARD (fixo no cartao)")
+    void shouldUpdateFixedCreditCardInvoiceItemWithoutDate() {
+        UUID cardAccount = createCreditCardAux("Cartao Edicao Fixo", new BigDecimal("1000.00"));
+        createCardPurchase(cardAccount, "Assinatura", new BigDecimal("24.90"), LocalDate.now(DateUtils.zoneId), 1, true);
+
+        List<Map<String, Object>> items = cardInvoiceItems(cardAccount);
+        UUID firstId = (UUID) items.get(0).get("id");
+        UUID firstInvoice = (UUID) items.get(0).get("invoice_id");
+        UUID secondId = (UUID) items.get(1).get("id");
+        UUID secondInvoice = (UUID) items.get(1).get("invoice_id");
+
+        putInvoiceItem(firstInvoice, firstId, "ONLY_THIS", cardItemUpdate("Assinatura", new BigDecimal("25.90"), cardAccount, true), 200);
+        assertEquals(0, new BigDecimal("25.90").compareTo(installmentAmount(firstId)));
+        assertEquals(0, new BigDecimal("24.90").compareTo(installmentAmount(secondId)));
+
+        putInvoiceItem(secondInvoice, secondId, "FROM_THIS_FORWARD", cardItemUpdate("Assinatura", new BigDecimal("26.90"), cardAccount, true), 200);
+        List<Map<String, Object>> after = cardInvoiceItems(cardAccount);
+        assertEquals(0, new BigDecimal("25.90").compareTo((BigDecimal) after.get(0).get("amount")));
+        for (int i = 1; i < after.size(); i++) {
+            assertEquals(0, new BigDecimal("26.90").compareTo((BigDecimal) after.get(i).get("amount")));
+        }
+    }
+
+    @Test
+    @DisplayName("Editar item de fatura a vista e parcelado sem enviar a data salva sem erro")
+    void shouldUpdateSingleAndInstallmentInvoiceItemWithoutDate() {
+        UUID cardAccount = createCreditCardAux("Cartao Edicao Parcelas", new BigDecimal("2000.00"));
+        LocalDate today = LocalDate.now(DateUtils.zoneId);
+        createCardPurchase(cardAccount, "Avista", new BigDecimal("50.00"), today, 1, false);
+        createCardPurchase(cardAccount, "Parcelada", new BigDecimal("300.00"), today, 3, false);
+
+        List<Map<String, Object>> items = cardInvoiceItems(cardAccount);
+        Map<String, Object> single = items.stream().filter(i -> "Avista".equals(i.get("name"))).findFirst().orElseThrow();
+        List<Map<String, Object>> parcels = items.stream().filter(i -> String.valueOf(i.get("name")).startsWith("Parcelada")).toList();
+        assertEquals(3, parcels.size());
+
+        putInvoiceItem((UUID) single.get("invoice_id"), (UUID) single.get("id"), "ONLY_THIS",
+                cardItemUpdate("Avista", new BigDecimal("55.00"), cardAccount, false), 200);
+        assertEquals(0, new BigDecimal("55.00").compareTo(installmentAmount((UUID) single.get("id"))));
+
+        Map<String, Object> firstParcel = parcels.get(0);
+        putInvoiceItem((UUID) firstParcel.get("invoice_id"), (UUID) firstParcel.get("id"), "ONLY_THIS",
+                cardItemUpdate("Parcelada", new BigDecimal("101.00"), cardAccount, false), 200);
+        assertEquals(0, new BigDecimal("101.00").compareTo(installmentAmount((UUID) firstParcel.get("id"))));
+    }
+
+    @Test
+    @DisplayName("Editar item de fatura enviando outra data move o item para a fatura correta")
+    void shouldMoveInvoiceItemWhenDateChanges() {
+        UUID cardAccount = createCreditCardAux("Cartao Edicao Data", new BigDecimal("1000.00"));
+        LocalDate today = LocalDate.now(DateUtils.zoneId);
+        createCardPurchase(cardAccount, "Avista", new BigDecimal("50.00"), today, 1, false);
+
+        Map<String, Object> item = cardInvoiceItems(cardAccount).get(0);
+        UUID itemId = (UUID) item.get("id");
+        UUID oldInvoice = (UUID) item.get("invoice_id");
+
+        TransactionDTO update = cardItemUpdate("Avista", new BigDecimal("50.00"), cardAccount, false);
+        update.setDate(DateUtils.localDateToEpoch(today.plusMonths(2)));
+        putInvoiceItem(oldInvoice, itemId, "ONLY_THIS", update, 200);
+
+        UUID newInvoice = jdbcTemplate.queryForObject(
+                "SELECT invoices_id FROM installment_plan WHERE id = ?", UUID.class, itemId);
+        assertNotEquals(oldInvoice, newInvoice);
+    }
+
+    @Test
+    @DisplayName("Acrescimo em item de fatura preserva o valor original e o custo e original + acrescimo")
+    void shouldKeepOriginalAmountWhenSurchargeIsAppliedToInvoiceItem() {
+        UUID cardAccount = createCreditCardAux("Cartao Composicao", new BigDecimal("1000.00"));
+        createCardPurchase(cardAccount, "Avista", new BigDecimal("24.90"), LocalDate.now(DateUtils.zoneId), 1, false);
+        Map<String, Object> item = cardInvoiceItems(cardAccount).get(0);
+        UUID itemId = (UUID) item.get("id");
+        UUID invoiceId = (UUID) item.get("invoice_id");
+        BigDecimal limitBefore = invoiceCardLimit(invoiceId);
+
+        TransactionDTO update = cardItemUpdate("Avista", new BigDecimal("25.90"), cardAccount, false);
+        update.setOriginalAmount(new BigDecimal("24.90"));
+        update.setSurchargeAmount(new BigDecimal("1.00"));
+        putInvoiceItem(invoiceId, itemId, "ONLY_THIS", update, 200);
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT amount, original_amount, surcharge_amount FROM installment_plan WHERE id = ?", itemId);
+        assertEquals(0, new BigDecimal("25.90").compareTo((BigDecimal) row.get("amount")));
+        assertEquals(0, new BigDecimal("24.90").compareTo((BigDecimal) row.get("original_amount")));
+        assertEquals(0, new BigDecimal("1.00").compareTo((BigDecimal) row.get("surcharge_amount")));
+        assertEquals(0, new BigDecimal("25.90").compareTo(invoiceAmount(invoiceId)));
+        assertEquals(0, limitBefore.subtract(new BigDecimal("1.00")).compareTo(invoiceCardLimit(invoiceId)));
+    }
+
+    @Test
+    @DisplayName("Editar item de fatura paga e recusado e o valor permanece inalterado")
+    void shouldRejectInvoiceItemUpdateWhenInvoiceIsPaid() {
+        UUID cardAccount = createCreditCardAux("Cartao Fatura Paga Edicao", new BigDecimal("1000.00"));
+        createCardPurchase(cardAccount, "Avista", new BigDecimal("100.00"), LocalDate.now(DateUtils.zoneId), 1, false);
+        Map<String, Object> item = cardInvoiceItems(cardAccount).get(0);
+        UUID itemId = (UUID) item.get("id");
+        UUID invoiceId = (UUID) item.get("invoice_id");
+        BigDecimal limitBefore = invoiceCardLimit(invoiceId);
+        jdbcTemplate.update("UPDATE invoicess SET paid = true WHERE id = ?", invoiceId);
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).queryParam("operationScope", "ONLY_THIS")
+                .body(cardItemUpdate("Avista", new BigDecimal("150.00"), cardAccount, false))
+                .put("/invoices/" + invoiceId + "/items/" + itemId)
+                .then().statusCode(400).body(containsString("Não é possível alterar fatura paga"));
+
+        assertEquals(0, new BigDecimal("100.00").compareTo(installmentAmount(itemId)));
+        assertEquals(0, new BigDecimal("100.00").compareTo(invoiceAmount(invoiceId)));
+        assertEquals(0, limitBefore.compareTo(invoiceCardLimit(invoiceId)));
+    }
+
+    @Test
+    @DisplayName("Editar parcela paga ou removida pela rota de fatura e bloqueado e o valor permanece inalterado")
+    void shouldRejectInvoiceItemUpdateWhenInstallmentIsPaidOrRemoved() {
+        UUID cardAccount = createCreditCardAux("Cartao Parcela Bloqueada", new BigDecimal("1000.00"));
+        createCardPurchase(cardAccount, "Paga", new BigDecimal("100.00"), LocalDate.now(DateUtils.zoneId), 1, false);
+        createCardPurchase(cardAccount, "Removida", new BigDecimal("60.00"), LocalDate.now(DateUtils.zoneId), 1, false);
+        List<Map<String, Object>> items = cardInvoiceItems(cardAccount);
+        Map<String, Object> paid = items.stream().filter(i -> "Paga".equals(i.get("name"))).findFirst().orElseThrow();
+        Map<String, Object> removed = items.stream().filter(i -> "Removida".equals(i.get("name"))).findFirst().orElseThrow();
+        UUID paidId = (UUID) paid.get("id");
+        UUID removedId = (UUID) removed.get("id");
+        UUID invoiceId = (UUID) paid.get("invoice_id");
+        BigDecimal invoiceBefore = invoiceAmount(invoiceId);
+        BigDecimal limitBefore = invoiceCardLimit(invoiceId);
+        jdbcTemplate.update("UPDATE installment_plan SET paid = true WHERE id = ?", paidId);
+        jdbcTemplate.update("UPDATE installment_plan SET deleted_at = 1 WHERE id = ?", removedId);
+
+        for (Object[] attempt : new Object[][]{{paidId, "Paga", "150.00"}, {removedId, "Removida", "90.00"}}) {
+            given().header("Authorization", "Bearer " + token)
+                    .contentType(ContentType.JSON).queryParam("operationScope", "ONLY_THIS")
+                    .body(cardItemUpdate((String) attempt[1], new BigDecimal((String) attempt[2]), cardAccount, false))
+                    .put("/invoices/" + invoiceId + "/items/" + attempt[0])
+                    .then().statusCode(400).body(containsString("Não é possível alterar parcela paga ou removida"));
+        }
+
+        assertEquals(0, new BigDecimal("100.00").compareTo(installmentAmount(paidId)));
+        assertEquals(0, new BigDecimal("60.00").compareTo(installmentAmount(removedId)));
+        assertEquals(0, invoiceBefore.compareTo(invoiceAmount(invoiceId)));
+        assertEquals(0, limitBefore.compareTo(invoiceCardLimit(invoiceId)));
+    }
+
+    @Test
+    @DisplayName("Editar item de fatura de outro usuario e negado e nada e alterado")
+    void shouldRejectInvoiceItemUpdateFromAnotherUser() {
+        UUID cardAccount = createCreditCardAux("Cartao Outro Usuario", new BigDecimal("1000.00"));
+        createCardPurchase(cardAccount, "Avista", new BigDecimal("100.00"), LocalDate.now(DateUtils.zoneId), 1, false);
+        Map<String, Object> item = cardInvoiceItems(cardAccount).get(0);
+        UUID itemId = (UUID) item.get("id");
+        UUID invoiceId = (UUID) item.get("invoice_id");
+        BigDecimal limitBefore = invoiceCardLimit(invoiceId);
+
+        String otherEmail = "invoice_edit_" + UUID.randomUUID() + "@test.com";
+        InsertUpdateUserDTO otherUser = new InsertUpdateUserDTO();
+        otherUser.setUsername("Outro usuário");
+        otherUser.setEmail(otherEmail);
+        otherUser.setPassword("123456");
+        given().contentType(ContentType.JSON).body(otherUser).post("/users/register").then().statusCode(200);
+        verifyEmail(otherEmail);
+        UserLoginDTO otherLogin = UserLoginDTO.builder().email(otherEmail).password("123456").build();
+        String otherToken = given().contentType(ContentType.JSON).body(otherLogin).post("/auth")
+                .then().statusCode(200).extract().path("tokens.accessToken");
+
+        given().header("Authorization", "Bearer " + otherToken)
+                .contentType(ContentType.JSON).queryParam("operationScope", "ONLY_THIS")
+                .body(cardItemUpdate("Invasor", new BigDecimal("1.00"), cardAccount, false))
+                .put("/invoices/" + invoiceId + "/items/" + itemId)
+                .then().statusCode(400).body(containsString("Fatura não pertence ao usuário autenticado"));
+
+        assertEquals(0, new BigDecimal("100.00").compareTo(installmentAmount(itemId)));
+        assertEquals(0, new BigDecimal("100.00").compareTo(invoiceAmount(invoiceId)));
+        assertEquals(0, limitBefore.compareTo(invoiceCardLimit(invoiceId)));
+        assertEquals("Avista", jdbcTemplate.queryForObject(
+                "SELECT name FROM installment_plan WHERE id = ?", String.class, itemId).replaceAll(" \\d+/\\d+$", ""));
+    }
+
+    @Test
+    @DisplayName("Aumentar item de fatura acima do limite disponivel e recusado e mantem valor e limite")
+    void shouldRejectInvoiceItemUpdateThatExceedsCardLimit() {
+        UUID cardAccount = createCreditCardAux("Cartao Limite Estouro", new BigDecimal("200.00"));
+        createCardPurchase(cardAccount, "Avista", new BigDecimal("100.00"), LocalDate.now(DateUtils.zoneId), 1, false);
+        Map<String, Object> item = cardInvoiceItems(cardAccount).get(0);
+        UUID itemId = (UUID) item.get("id");
+        UUID invoiceId = (UUID) item.get("invoice_id");
+        BigDecimal limitBefore = invoiceCardLimit(invoiceId);
+        assertEquals(0, new BigDecimal("100.00").compareTo(limitBefore));
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).queryParam("operationScope", "ONLY_THIS")
+                .body(cardItemUpdate("Avista", new BigDecimal("250.00"), cardAccount, false))
+                .put("/invoices/" + invoiceId + "/items/" + itemId)
+                .then().statusCode(400).body(containsString("Limite insuficiente."));
+
+        assertEquals(0, new BigDecimal("100.00").compareTo(installmentAmount(itemId)));
+        assertEquals(0, new BigDecimal("100.00").compareTo(invoiceAmount(invoiceId)));
+        assertEquals(0, limitBefore.compareTo(invoiceCardLimit(invoiceId)));
+    }
+
+    @Test
+    @DisplayName("Editar valor de parcela com FROM_THIS_FORWARD iguala o valor da 2a parcela em diante e preserva a 1a")
+    void shouldApplyAmountFromThisForwardOnlyToSelectedAndLaterInstallments() {
+        UUID cardAccount = createCreditCardAux("Cartao Valor Adiante", new BigDecimal("2000.00"));
+        createCardPurchase(cardAccount, "Parcelada", new BigDecimal("300.00"), LocalDate.now(DateUtils.zoneId), 3, false);
+        List<Map<String, Object>> parcels = cardInvoiceItems(cardAccount);
+        assertEquals(3, parcels.size());
+        UUID invoiceId = (UUID) parcels.get(1).get("invoice_id");
+        BigDecimal limitBefore = invoiceCardLimit(invoiceId);
+        assertEquals(0, new BigDecimal("1700.00").compareTo(limitBefore));
+
+        putInvoiceItem(invoiceId, (UUID) parcels.get(1).get("id"), "FROM_THIS_FORWARD",
+                cardItemUpdate("Parcelada", new BigDecimal("120.00"), cardAccount, false), 200);
+
+        assertEquals(0, new BigDecimal("100.00").compareTo(installmentAmount((UUID) parcels.get(0).get("id"))));
+        assertEquals(0, new BigDecimal("120.00").compareTo(installmentAmount((UUID) parcels.get(1).get("id"))));
+        assertEquals(0, new BigDecimal("120.00").compareTo(installmentAmount((UUID) parcels.get(2).get("id"))));
+        assertEquals(0, new BigDecimal("100.00").compareTo(invoiceAmount((UUID) parcels.get(0).get("invoice_id"))));
+        assertEquals(0, new BigDecimal("120.00").compareTo(invoiceAmount((UUID) parcels.get(1).get("invoice_id"))));
+        assertEquals(0, new BigDecimal("120.00").compareTo(invoiceAmount((UUID) parcels.get(2).get("invoice_id"))));
+        BigDecimal purchaseTotal = jdbcTemplate.queryForObject(
+                "SELECT t.amount FROM transactions t JOIN installment_plan ip ON ip.purchase_id = t.id WHERE ip.id = ?",
+                BigDecimal.class, parcels.get(0).get("id"));
+        assertEquals(0, new BigDecimal("340.00").compareTo(purchaseTotal));
+        assertEquals(0, new BigDecimal("1660.00").compareTo(invoiceCardLimit(invoiceId)));
+    }
+
+    @Test
+    @DisplayName("Criar lancamento sem data continua sendo recusado")
+    void shouldRejectCreateTransactionWithoutDate() {
+        TransactionDTO dto = new TransactionDTO();
+        dto.setName("Sem data");
+        dto.setType(TransactionType.DESPESA);
+        dto.setAmount(new BigDecimal("10.00"));
+        dto.setPaid(false);
+        dto.setIsFixed(false);
+        dto.setAccountId(walletId);
+        dto.setCategoryId(categoryId);
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(dto).post("/transactions")
+                .then().statusCode(400).body(containsString("A data é obrigatória"));
+    }
+
+    private void createCardPurchase(UUID cardAccount, String name, BigDecimal amount, LocalDate date,
+                                    int installments, boolean fixed) {
+        TransactionDTO dto = cardItemUpdate(name, amount, cardAccount, fixed);
+        dto.setDate(DateUtils.localDateToEpoch(date));
+        if (!fixed) {
+            dto.setInstallments(installments);
+        }
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(dto).post("/transactions")
+                .then().statusCode(200);
+    }
+
+    private TransactionDTO cardItemUpdate(String name, BigDecimal amount, UUID cardAccount, boolean fixed) {
+        TransactionDTO dto = new TransactionDTO();
+        dto.setName(name);
+        dto.setType(TransactionType.DESPESA);
+        dto.setAmount(amount);
+        dto.setPaid(false);
+        dto.setIsFixed(fixed);
+        if (fixed) {
+            dto.setRecurrenceFrequency(RecurrenceFrequency.MONTHLY);
+        }
+        dto.setAccountId(cardAccount);
+        dto.setCategoryId(categoryId);
+        return dto;
+    }
+
+    private List<Map<String, Object>> cardInvoiceItems(UUID cardAccount) {
+        return jdbcTemplate.queryForList("""
+                SELECT ip.id, ip.name, ip.amount, i.id AS invoice_id
+                FROM installment_plan ip
+                JOIN invoicess i ON i.id = ip.invoices_id
+                JOIN credit_cards c ON c.id = i.credit_card_id
+                WHERE c.account_id = ? AND ip.deleted_at IS NULL
+                ORDER BY i.year, i.month, ip.current_installment
+                """, cardAccount);
+    }
+
+    private BigDecimal installmentAmount(UUID installmentId) {
+        return jdbcTemplate.queryForObject("SELECT amount FROM installment_plan WHERE id = ?", BigDecimal.class, installmentId);
+    }
+
+    private void putInvoiceItem(UUID invoiceId, UUID installmentId, String scope, TransactionDTO dto, int expectedStatus) {
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).queryParam("operationScope", scope).body(dto)
+                .put("/invoices/" + invoiceId + "/items/" + installmentId)
+                .then().statusCode(expectedStatus);
     }
 
     private UUID createInvoiceForPayment(UUID cardAccount, LocalDate date) {
