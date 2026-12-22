@@ -232,7 +232,7 @@ class FlywayBaselineIntegrationTest {
                     )
             );
             assertEquals(
-                    27,
+                    82,
                     jdbc.queryForObject(
                             "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                             Integer.class,
@@ -267,13 +267,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("16", current.getVersion().getVersion());
+        assertEquals("17", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                16,
+                17,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17') AND success = true",
                         Integer.class
                 )
         );
@@ -421,7 +421,7 @@ class FlywayBaselineIntegrationTest {
                 )
         );
         assertEquals(
-                27,
+                82,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                         Integer.class,

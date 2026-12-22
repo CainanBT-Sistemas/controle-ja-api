@@ -24,7 +24,7 @@ import static org.mockito.Mockito.reset;
 
 public class UserResetControllerTest extends BaseTest {
 
-    private static final int DEFAULT_CATEGORY_COUNT = 27;
+    private static final int DEFAULT_CATEGORY_COUNT = 82;
 
     @Autowired
     private JdbcTemplate jdbc;

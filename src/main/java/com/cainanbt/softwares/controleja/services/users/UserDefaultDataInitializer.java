@@ -60,19 +60,69 @@ public class UserDefaultDataInitializer {
      * Cria as categorias padrao, incluindo a arvore veicular obrigatoria.
      */
     private void createDefaultCategories(Users user, long now) {
-        createDefaultCategory(user, "Alimentação", TransactionType.DESPESA.name(), "restaurant", "#FFCA28", now, null);
-        Category housing = createDefaultCategory(user, "Moradia", TransactionType.DESPESA.name(), "home", "#FF5252", now, null);
-        createDefaultCategory(user, "Água", TransactionType.DESPESA.name(), "water_drop", "#FF5252", now, housing);
-        createDefaultCategory(user, "Luz", TransactionType.DESPESA.name(), "bolt", "#FF5252", now, housing);
-        createDefaultCategory(user, "Internet", TransactionType.DESPESA.name(), "electrical_services", "#FF5252", now, housing);
-        createDefaultCategory(user, "Transporte", TransactionType.DESPESA.name(), "directions_car", "#42A5F5", now, null);
-        createDefaultCategory(user, "Saúde", TransactionType.DESPESA.name(), "medical_services", "#66BB6A", now, null);
-        createDefaultCategory(user, "Lazer", TransactionType.DESPESA.name(), "sports_esports", "#AB47BC", now, null);
-        createDefaultCategory(user, "Educação", TransactionType.DESPESA.name(), "school", "#EC407A", now, null);
-        createDefaultCategory(user, "Mercado", TransactionType.DESPESA.name(), "shopping_cart", "#FFA726", now, null);
-        createDefaultCategory(user, "Contas Fixas", TransactionType.DESPESA.name(), "receipt_long", "#8D6E63", now, null);
-        createDefaultCategory(user, "Vestuário", TransactionType.DESPESA.name(), "checkroom", "#26A69A", now, null);
-        createDefaultCategory(user, "Pets", TransactionType.DESPESA.name(), "pets", "#795548", now, null);
+        createExpenseGroup(user, "Alimentação", "restaurant", "#FFCA28", now,
+                "Restaurantes", "local_dining",
+                "Delivery", "delivery_dining",
+                "Lanches e café", "local_cafe",
+                "Padaria", "bakery_dining");
+        createExpenseGroup(user, "Mercado", "shopping_cart", "#FFA726", now,
+                "Supermercado", "local_grocery_store",
+                "Feira e hortifruti", "eco",
+                "Açougue", "kebab_dining");
+        createExpenseGroup(user, "Moradia", "home", "#FF5252", now,
+                "Aluguel/Financiamento", "house",
+                "Condomínio", "apartment",
+                "Água", "water_drop",
+                "Luz", "bolt",
+                "Gás", "local_fire_department",
+                "Internet", "wifi",
+                "Manutenção da casa", "handyman");
+        createExpenseGroup(user, "Assinaturas e Serviços", "subscriptions", "#8D6E63", now,
+                "Streaming", "live_tv",
+                "Celular", "smartphone",
+                "Apps e software", "apps");
+        createExpenseGroup(user, "Transporte", "directions_bus", "#42A5F5", now,
+                "Transporte público", "directions_subway",
+                "App de transporte", "hail",
+                "Táxi", "local_taxi");
+        createExpenseGroup(user, "Saúde", "medical_services", "#66BB6A", now,
+                "Consultas", "medical_information",
+                "Farmácia", "local_pharmacy",
+                "Plano de saúde", "health_and_safety",
+                "Academia", "fitness_center");
+        createExpenseGroup(user, "Educação", "school", "#EC407A", now,
+                "Mensalidade", "payments",
+                "Cursos", "cast_for_education",
+                "Livros e material", "menu_book");
+        createExpenseGroup(user, "Lazer", "sports_esports", "#AB47BC", now,
+                "Cinema e eventos", "movie",
+                "Jogos", "videogame_asset",
+                "Hobbies", "palette");
+        createExpenseGroup(user, "Viagens", "flight", "#29B6F6", now,
+                "Passagens", "airplane_ticket",
+                "Hospedagem", "hotel");
+        createExpenseGroup(user, "Vestuário", "checkroom", "#26A69A", now,
+                "Roupas", "dry_cleaning",
+                "Calçados", "ice_skating");
+        createExpenseGroup(user, "Beleza e Cuidados", "spa", "#F06292", now,
+                "Salão/Barbearia", "content_cut",
+                "Cosméticos", "face_retouching_natural");
+        createExpenseGroup(user, "Pets", "pets", "#795548", now,
+                "Ração", "set_meal",
+                "Veterinário", "medical_services");
+        createExpenseGroup(user, "Filhos e Família", "family_restroom", "#FF7043", now,
+                "Escola e creche", "child_care",
+                "Brinquedos", "toys");
+        createExpenseGroup(user, "Presentes e Doações", "card_giftcard", "#EF5350", now,
+                "Presentes", "redeem",
+                "Doações", "volunteer_activism");
+        createExpenseGroup(user, "Impostos e Taxas", "receipt_long", "#78909C", now,
+                "Impostos", "receipt",
+                "Taxas bancárias", "account_balance");
+        createExpenseGroup(user, "Dívidas e Financiamentos", "money_off", "#D32F2F", now,
+                "Empréstimos", "request_quote",
+                "Juros", "percent");
+        createExpenseGroup(user, "Outros", "category", "#BDBDBD", now);
 
         Category vehicle = createDefaultCategory(user, "Veículo", TransactionType.DESPESA.name(), "directions_car", "#3F51B5", now, null);
         createDefaultCategory(user, "Abastecimento", TransactionType.DESPESA.name(), "local_gas_station", "#3F51B5", now, vehicle);
@@ -86,9 +136,28 @@ public class UserDefaultDataInitializer {
 
         createDefaultCategory(user, "Reajuste de Saldo", TransactionType.REAJUSTE_SALDO.name(), "sync", "#9E9E9E", now, null);
         createDefaultCategory(user, "Transferência", TransactionType.TRANSFERENCIA.name(), "sync", "#9E9E9E", now, null);
-        createDefaultCategory(user, "Salário", TransactionType.RECEITA.name(), "attach_money", "#00E676", now, null);
-        createDefaultCategory(user, "Investimentos", TransactionType.RECEITA.name(), "trending_up", "#2979FF", now, null);
-        createDefaultCategory(user, "Outros", TransactionType.RECEITA.name(), "category", "#BDBDBD", now, null);
+        createIncomeCategory(user, "Salário", "attach_money", "#00E676", now);
+        createIncomeCategory(user, "Renda extra/Freelance", "work", "#26C6DA", now);
+        createIncomeCategory(user, "Vendas", "sell", "#FFA726", now);
+        createIncomeCategory(user, "Rendimentos", "trending_up", "#2979FF", now);
+        createIncomeCategory(user, "Aluguel recebido", "real_estate_agent", "#8D6E63", now);
+        createIncomeCategory(user, "Reembolso", "assignment_return", "#AB47BC", now);
+        createIncomeCategory(user, "Presente/Prêmio", "emoji_events", "#FFCA28", now);
+        createIncomeCategory(user, "Outros", "category", "#BDBDBD", now);
+    }
+
+    /**
+     * Cria uma categoria de despesa e suas subcategorias, informadas em pares nome/icone.
+     */
+    private void createExpenseGroup(Users user, String name, String icon, String color, long now, String... children) {
+        Category parent = createDefaultCategory(user, name, TransactionType.DESPESA.name(), icon, color, now, null);
+        for (int i = 0; i < children.length; i += 2) {
+            createDefaultCategory(user, children[i], TransactionType.DESPESA.name(), children[i + 1], color, now, parent);
+        }
+    }
+
+    private void createIncomeCategory(Users user, String name, String icon, String color, long now) {
+        createDefaultCategory(user, name, TransactionType.RECEITA.name(), icon, color, now, null);
     }
 
     /**
