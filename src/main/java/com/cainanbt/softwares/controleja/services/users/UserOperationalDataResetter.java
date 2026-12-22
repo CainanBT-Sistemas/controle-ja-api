@@ -23,8 +23,6 @@ public class UserOperationalDataResetter {
         deleteInvoiceItems(userId);
         deleteInvoices(userId);
         deleteTransactions(userId);
-        deleteGasStationRankings(userId);
-        deleteGasStations(userId);
         deleteRecurrenceRules(userId);
         deleteCreditCards(userId);
         deleteVehicleLogs(userId);
@@ -57,19 +55,6 @@ public class UserOperationalDataResetter {
 
     private void deleteTransactions(UUID userId) {
         execute("DELETE FROM transactions WHERE user_id = CAST(:userId AS uuid)", userId);
-    }
-
-    private void deleteGasStationRankings(UUID userId) {
-        execute("""
-                DELETE FROM gas_station_rankings ranking
-                 USING gas_stations station
-                 WHERE ranking.gas_station_id = station.id
-                   AND station.user_id = CAST(:userId AS uuid)
-                """, userId);
-    }
-
-    private void deleteGasStations(UUID userId) {
-        execute("DELETE FROM gas_stations WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
     private void deleteRecurrenceRules(UUID userId) {

@@ -231,7 +231,7 @@ class ItemReceiptControllerTest extends BaseTest {
             statement.execute("CREATE DATABASE "+database);
         }
         var result=org.flywaydb.core.Flyway.configure().dataSource(url,"test","test").locations("classpath:db/migration").load().migrate();
-        assertEquals(15,result.migrationsExecuted);
+        assertEquals(16,result.migrationsExecuted);
         try(var connection=java.sql.DriverManager.getConnection(url,"test","test");var statement=connection.createStatement()) {
             var constraints=statement.executeQuery("SELECT count(*) FROM pg_constraint WHERE conrelid='transaction_item_receipts'::regclass AND confdeltype='n'");
             assertTrue(constraints.next());assertEquals(2,constraints.getInt(1));

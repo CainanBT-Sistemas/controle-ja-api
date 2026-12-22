@@ -13,14 +13,12 @@ public final class PurgePlan {
     private final EnumMap<PurgeTable, List<UUID>> ids;
     private final EnumMap<PurgeTable, List<UUID>> consideredIds;
     private final EnumMap<PurgeTable, List<UUID>> permanentlyBlockedIds;
-    private final int gasStationRankingCount;
     private final int vehicleLogCount;
 
     public PurgePlan(
             Map<PurgeTable, List<UUID>> ids,
             Map<PurgeTable, List<UUID>> consideredIds,
             Map<PurgeTable, List<UUID>> permanentlyBlockedIds,
-            int gasStationRankingCount,
             int vehicleLogCount
     ) {
         this.ids = new EnumMap<>(PurgeTable.class);
@@ -34,7 +32,6 @@ public final class PurgePlan {
                     List.copyOf(permanentlyBlockedIds.getOrDefault(table, List.of()))
             );
         }
-        this.gasStationRankingCount = gasStationRankingCount;
         this.vehicleLogCount = vehicleLogCount;
     }
 
@@ -82,7 +79,6 @@ public final class PurgePlan {
         for (PurgeTable table : PurgeTable.values()) {
             counts.put(table.tableName(), (long) ids(table).size());
         }
-        counts.put("gas_station_rankings", (long) gasStationRankingCount);
         counts.put("vehicle_logs", (long) vehicleLogCount);
         return counts;
     }

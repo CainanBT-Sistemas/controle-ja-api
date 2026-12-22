@@ -53,8 +53,6 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM installment_plan");
         jdbc.update("DELETE FROM invoicess");
         jdbc.update("DELETE FROM transactions");
-        jdbc.update("DELETE FROM gas_station_rankings");
-        jdbc.update("DELETE FROM gas_stations");
         jdbc.update("DELETE FROM recurrence_rules");
         jdbc.update("DELETE FROM credit_cards");
         jdbc.update("DELETE FROM vehicles");
@@ -244,12 +242,6 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
                     initial_odometer, created_at
                 ) VALUES (?, ?, ?, 'Brand', 'Model', 2026, 0, 0, 1)
                 """, vehicleId, userId, "vehicle-" + vehicleId);
-        UUID stationId = UUID.randomUUID();
-        jdbc.update("INSERT INTO gas_stations (id, user_id, name, created_at) VALUES (?, ?, ?, 1)",
-                stationId, userId, "station-" + stationId);
-        UUID rankingId = UUID.randomUUID();
-        jdbc.update("INSERT INTO gas_station_rankings (id, gas_station_id, fuel_type) VALUES (?, ?, 'GASOLINA')",
-                rankingId, stationId);
         UUID recurrenceId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO recurrence_rules (
@@ -261,12 +253,12 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                         INSERT INTO transactions (
                             id, user_id, account_id, category_id, credit_card_id,
-                            recurrence_rule_id, vehicle_id, gas_station_id, date, name, type,
+                            recurrence_rule_id, vehicle_id, date, name, type,
                             amount, fixed, paid, enabled, full_tank, created_at,
                             track_item_receipts, item_receipts_closed, item_receipts_applied_amount
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'DESPESA', 10, false, false, true, false, 1, false, false, 0)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'DESPESA', 10, false, false, true, false, 1, false, false, 0)
                         """, transactionId, userId, accountId, categoryId, cardId, recurrenceId,
-                vehicleId, stationId, "transaction-" + transactionId);
+                vehicleId, "transaction-" + transactionId);
         UUID invoiceId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO invoicess (
@@ -282,7 +274,7 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
                     total_installments_plan, current_installment, fixed, paid, enabled, created_at
                 ) VALUES (?, ?, ?, ?, 1, ?, 'DESPESA', 10, 1, 1, false, false, true, 1)
                 """, installmentId, userId, invoiceId, UUID.randomUUID(), "installment-" + installmentId);
-        return new Graph(accountId, categoryId, cardId, vehicleId, stationId, rankingId,
+        return new Graph(accountId, categoryId, cardId, vehicleId,
                 recurrenceId, transactionId, invoiceId, installmentId);
     }
 
@@ -386,8 +378,6 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
             UUID category,
             UUID card,
             UUID vehicle,
-            UUID station,
-            UUID ranking,
             UUID recurrence,
             UUID transaction,
             UUID invoice,
@@ -398,8 +388,6 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
             assertEquals(0, count(jdbc, "category", category));
             assertEquals(0, count(jdbc, "credit_cards", card));
             assertEquals(0, count(jdbc, "vehicles", vehicle));
-            assertEquals(0, count(jdbc, "gas_stations", station));
-            assertEquals(0, count(jdbc, "gas_station_rankings", ranking));
             assertEquals(0, count(jdbc, "recurrence_rules", recurrence));
             assertEquals(0, count(jdbc, "transactions", transaction));
             assertEquals(0, count(jdbc, "invoicess", invoice));

@@ -131,9 +131,6 @@ public class Transactions {
     @Column(nullable = true)
     private DrivingPredominance drivingPredominance;
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "gas_station_id", nullable = true)
-    private GasStation gasStation;
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "target_invoice_id", nullable = true)
     private Invoices targetInvoice;
     @ManyToOne(fetch = FetchType.LAZY)

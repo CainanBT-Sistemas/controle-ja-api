@@ -2372,7 +2372,6 @@ public class TransactionServiceImpl implements TransactionService {
             transaction.setCurrentOdometer(null);
             transaction.setLiters(null);
             transaction.setFuelType(null);
-            transaction.setGasStation(null);
             transaction.setEfficiency(null);
             transaction.setFullTank(false);
             if (dto.getDrivingPredominance() != null) {
@@ -2411,7 +2410,6 @@ public class TransactionServiceImpl implements TransactionService {
         transaction.setLiters(targetLiters);
         transaction.setFuelType(targetFuelType);
         transaction.setFullTank(targetFullTank);
-        transaction.setGasStation(null);
         if (dto.getDrivingPredominance() != null) {
             transaction.setDrivingPredominance(dto.getDrivingPredominance());
         }

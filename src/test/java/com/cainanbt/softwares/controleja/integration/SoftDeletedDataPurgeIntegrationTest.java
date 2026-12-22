@@ -47,8 +47,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM installment_plan");
         jdbc.update("DELETE FROM invoicess");
         jdbc.update("DELETE FROM transactions");
-        jdbc.update("DELETE FROM gas_station_rankings");
-        jdbc.update("DELETE FROM gas_stations");
         jdbc.update("DELETE FROM recurrence_rules");
         jdbc.update("DELETE FROM credit_cards");
         jdbc.update("DELETE FROM vehicles");
@@ -97,7 +95,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 null
         );
         UUID expiredAccount = insertAccount(userId, OLD);
@@ -106,7 +103,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 userId,
                 expiredAccount,
                 expiredCategory,
-                null,
                 null,
                 null,
                 null,
@@ -216,13 +212,13 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
         UUID accountId = insertAccount(userId, null);
         UUID categoryId = insertCategory(userId, null, null);
         UUID rootId = insertTransaction(
-                userId, accountId, categoryId, null, null, null, null, null, OLD - 20
+                userId, accountId, categoryId, null, null, null, null, OLD - 20
         );
         UUID childId = insertTransaction(
-                userId, accountId, categoryId, null, rootId, null, null, null, OLD - 10
+                userId, accountId, categoryId, null, rootId, null, null, OLD - 10
         );
         UUID leafId = insertTransaction(
-                userId, accountId, categoryId, null, childId, null, null, null, OLD
+                userId, accountId, categoryId, null, childId, null, null, OLD
         );
 
         PurgeRunResult result = service.purge(CUTOFF, false, 1, 10);
@@ -290,7 +286,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 null,
                 recurrenceId,
                 null,
-                null,
                 OLD
         );
         UUID activeTransaction = insertTransaction(
@@ -300,7 +295,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 null,
                 oldParentTransaction,
                 recurrenceId,
-                null,
                 null,
                 null
         );
@@ -328,7 +322,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 accountId,
                 categoryId,
                 cardId,
-                null,
                 null,
                 null,
                 null,
@@ -363,7 +356,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 OLD
         );
         UUID invoiceId = insertInvoice(userId, cardId, transactionId, RECENT);
@@ -380,14 +372,12 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteCategoryChildrenRankingsAndLegacyVehicleLogsBeforeParents() {
+    void shouldDeleteCategoryChildrenAndLegacyVehicleLogsBeforeParents() {
         UUID userId = insertUser();
         UUID parentCategory = insertCategory(userId, null, OLD);
         UUID childCategory = insertCategory(userId, parentCategory, OLD);
         UUID blockedParentCategory = insertCategory(userId, null, OLD - 10);
         UUID recentChildCategory = insertCategory(userId, blockedParentCategory, RECENT);
-        UUID stationId = insertGasStation(userId, OLD);
-        UUID rankingId = insertGasStationRanking(stationId);
         UUID vehicleId = insertVehicle(userId, OLD);
         createVehicleLogsTable();
         UUID vehicleLogId = UUID.randomUUID();
@@ -405,8 +395,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
         assertFalse(exists("category", parentCategory));
         assertTrue(exists("category", recentChildCategory));
         assertTrue(exists("category", blockedParentCategory));
-        assertFalse(exists("gas_station_rankings", rankingId));
-        assertFalse(exists("gas_stations", stationId));
         assertFalse(exists("vehicle_logs", vehicleLogId));
         assertFalse(exists("vehicles", vehicleId));
 
@@ -533,21 +521,20 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
             UUID parentId,
             UUID recurrenceId,
             UUID vehicleId,
-            UUID gasStationId,
             Long deletedAt
     ) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                         INSERT INTO transactions (
                             id, user_id, account_id, category_id, credit_card_id,
-                            parent_transaction_id, recurrence_rule_id, vehicle_id, gas_station_id,
+                            parent_transaction_id, recurrence_rule_id, vehicle_id,
                             date, name, type, amount, fixed, paid, enabled, full_tank,
                             created_at, deleted_at,
                             track_item_receipts, item_receipts_closed, item_receipts_applied_amount
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'DESPESA', 10, false,
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'DESPESA', 10, false,
                                   false, true, false, 1, ?, false, false, 0)
                         """, id, userId, accountId, categoryId, creditCardId, parentId,
-                recurrenceId, vehicleId, gasStationId, "transaction-" + id, deletedAt);
+                recurrenceId, vehicleId, "transaction-" + id, deletedAt);
         return id;
     }
 
@@ -566,7 +553,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 parentDeletedAt
         );
         List<UUID> childIds = java.util.Arrays.stream(childDeletedAtValues)
@@ -576,7 +562,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                         categoryId,
                         null,
                         parentId,
-                        null,
                         null,
                         null,
                         deletedAt
@@ -606,28 +591,6 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                         ) VALUES (?, ?, ?, ?, ?, 1, ?, 'DESPESA', 10, 1, 1, false, false, true, 1, ?)
                         """, id, userId, invoiceId, advancedInvoiceId, UUID.randomUUID(),
                 "installment-" + id, deletedAt);
-        return id;
-    }
-
-    private UUID insertGasStation(UUID userId, Long deletedAt) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO gas_stations (id, user_id, name, created_at, deleted_at) VALUES (?, ?, ?, 1, ?)",
-                id,
-                userId,
-                "station-" + id,
-                deletedAt
-        );
-        return id;
-    }
-
-    private UUID insertGasStationRanking(UUID stationId) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO gas_station_rankings (id, gas_station_id, fuel_type) VALUES (?, ?, 'GASOLINA')",
-                id,
-                stationId
-        );
         return id;
     }
 
