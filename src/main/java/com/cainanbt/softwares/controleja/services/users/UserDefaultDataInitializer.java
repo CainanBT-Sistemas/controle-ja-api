@@ -61,7 +61,10 @@ public class UserDefaultDataInitializer {
      */
     private void createDefaultCategories(Users user, long now) {
         createDefaultCategory(user, "Alimentação", TransactionType.DESPESA.name(), "restaurant", "#FFCA28", now, null);
-        createDefaultCategory(user, "Moradia", TransactionType.DESPESA.name(), "home", "#FF5252", now, null);
+        Category housing = createDefaultCategory(user, "Moradia", TransactionType.DESPESA.name(), "home", "#FF5252", now, null);
+        createDefaultCategory(user, "Água", TransactionType.DESPESA.name(), "water_drop", "#FF5252", now, housing);
+        createDefaultCategory(user, "Luz", TransactionType.DESPESA.name(), "bolt", "#FF5252", now, housing);
+        createDefaultCategory(user, "Internet", TransactionType.DESPESA.name(), "electrical_services", "#FF5252", now, housing);
         createDefaultCategory(user, "Transporte", TransactionType.DESPESA.name(), "directions_car", "#42A5F5", now, null);
         createDefaultCategory(user, "Saúde", TransactionType.DESPESA.name(), "medical_services", "#66BB6A", now, null);
         createDefaultCategory(user, "Lazer", TransactionType.DESPESA.name(), "sports_esports", "#AB47BC", now, null);
@@ -79,6 +82,7 @@ public class UserDefaultDataInitializer {
         createDefaultCategory(user, "Multas", TransactionType.DESPESA.name(), "gavel", "#3F51B5", now, vehicle);
         createDefaultCategory(user, "Estacionamento/Pedágio", TransactionType.DESPESA.name(), "toll", "#3F51B5", now, vehicle);
         createDefaultCategory(user, "Estética", TransactionType.DESPESA.name(), "local_car_wash", "#3F51B5", now, vehicle);
+        createDefaultCategory(user, "Peças e acessórios", TransactionType.DESPESA.name(), "build", "#3F51B5", now, vehicle);
 
         createDefaultCategory(user, "Reajuste de Saldo", TransactionType.REAJUSTE_SALDO.name(), "sync", "#9E9E9E", now, null);
         createDefaultCategory(user, "Transferência", TransactionType.TRANSFERENCIA.name(), "sync", "#9E9E9E", now, null);

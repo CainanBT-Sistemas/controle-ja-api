@@ -2,11 +2,13 @@ package com.cainanbt.softwares.controleja.controller;
 
 import com.cainanbt.softwares.controleja.dtos.TransactionDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.TransactionResponseDTO;
+import com.cainanbt.softwares.controleja.dtos.validation.OnCreate;
 import com.cainanbt.softwares.controleja.enums.OperationScope;
 import com.cainanbt.softwares.controleja.services.TransactionService;
 import com.cainanbt.softwares.controleja.utils.ConstsMessages;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,7 +35,7 @@ public class TransactionController {
     }
 
     @PostMapping
-    public ResponseEntity<TransactionResponseDTO> create(@RequestBody @Valid TransactionDTO dto) {
+    public ResponseEntity<TransactionResponseDTO> create(@RequestBody @Validated(OnCreate.class) TransactionDTO dto) {
         var entity = transactionService.createTransaction(dto);
         return ResponseEntity.ok(TransactionResponseDTO.toDetailedDTO(entity));
     }

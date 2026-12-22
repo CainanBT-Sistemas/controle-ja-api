@@ -32,6 +32,11 @@ class EntitlementMigrationIntegrationTest {
             UUID userId = UUID.randomUUID();
             UUID testerId = UUID.randomUUID();
             insertUser(jdbc, userId);
+            UUID housing = UUID.randomUUID();
+            UUID vehicle = UUID.randomUUID();
+            insertCategory(jdbc, userId, housing, null, "Moradia", true);
+            insertCategory(jdbc, userId, vehicle, null, "Veículo", true);
+            insertCategory(jdbc, userId, UUID.randomUUID(), housing, "Internet", false);
             jdbc.update(
                     "INSERT INTO closed_test_testers "
                             + "(id, email, normalized_email, enabled, created_at) VALUES (?, ?, ?, true, 1)",
@@ -41,6 +46,21 @@ class EntitlementMigrationIntegrationTest {
             );
 
             Flyway.configure().dataSource(dataSource).load().migrate();
+
+            assertEquals(2, jdbc.queryForObject(
+                    "SELECT count(*) FROM category WHERE sub_category_id = ? AND is_default "
+                            + "AND name IN ('Água', 'Luz')",
+                    Integer.class, housing
+            ));
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT count(*) FROM category WHERE sub_category_id = ? AND is_default "
+                            + "AND name = 'Peças e acessórios'",
+                    Integer.class, vehicle
+            ));
+            assertEquals(false, jdbc.queryForObject(
+                    "SELECT is_default FROM category WHERE sub_category_id = ? AND name = 'Internet'",
+                    Boolean.class, housing
+            ));
 
             assertEquals("FREE", jdbc.queryForObject(
                     "SELECT plan FROM users WHERE id = ?",
@@ -66,6 +86,14 @@ class EntitlementMigrationIntegrationTest {
                 ));
             }
         }
+    }
+
+    private void insertCategory(JdbcTemplate jdbc, UUID userId, UUID id, UUID parent, String name, boolean system) {
+        jdbc.update("""
+                INSERT INTO category
+                    (id, user_id, sub_category_id, name, category_type, enabled, is_default, is_sub_category, created_at)
+                VALUES (?, ?, ?, ?, 'DESPESA', true, ?, ?, 1)
+                """, id, userId, parent, name, system, parent != null);
     }
 
     private void insertUser(JdbcTemplate jdbc, UUID id) {

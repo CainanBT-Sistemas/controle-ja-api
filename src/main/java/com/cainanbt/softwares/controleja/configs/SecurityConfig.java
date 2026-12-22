@@ -1,6 +1,7 @@
 package com.cainanbt.softwares.controleja.configs;
 
 import com.cainanbt.softwares.controleja.controller.BillingController;
+import com.cainanbt.softwares.controleja.controller.InternalNoticeController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -128,6 +129,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, BillingController.NOTIFICATIONS).permitAll()
                         .requestMatchers(PUBLIC).permitAll()
+                        .requestMatchers(HttpMethod.POST, InternalNoticeController.PATH).hasAuthority("ROLE_ADMIN")
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))

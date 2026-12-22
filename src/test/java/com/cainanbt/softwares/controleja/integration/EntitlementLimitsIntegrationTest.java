@@ -89,6 +89,28 @@ class EntitlementLimitsIntegrationTest extends BaseTest {
         createCategory(session.token(), "Subcategoria bloqueada", parents.get(0))
                 .then().statusCode(400).body("title", is("Limite atingido"));
 
+        String housingId = jdbc.queryForObject(
+                "SELECT id::text FROM category WHERE user_id = ? AND name = 'Moradia' AND is_default = true",
+                String.class, session.userId()
+        );
+        assertEquals(3, jdbc.queryForObject(
+                "SELECT count(*) FROM category WHERE sub_category_id = ? AND is_default = true "
+                        + "AND name IN ('Água', 'Luz', 'Internet')",
+                Integer.class, UUID.fromString(housingId)
+        ));
+        assertEquals(1, jdbc.queryForObject(
+                """
+                SELECT count(*) FROM category child
+                JOIN category parent ON parent.id = child.sub_category_id
+                WHERE parent.user_id = ? AND parent.name = 'Veículo'
+                  AND child.name = 'Peças e acessórios' AND child.is_default = true
+                """, Integer.class, session.userId()
+        ));
+        createCategory(session.token(), "Subcategoria Moradia 1", housingId).then().statusCode(200);
+        createCategory(session.token(), "Subcategoria Moradia 2", housingId).then().statusCode(200);
+        createCategory(session.token(), "Subcategoria Moradia excedente", housingId)
+                .then().statusCode(400).body("title", is("Limite atingido"));
+
         createVehicle(session.token(), "Veiculo bloqueado")
                 .then().statusCode(400).body("title", is("Limite atingido"));
     }

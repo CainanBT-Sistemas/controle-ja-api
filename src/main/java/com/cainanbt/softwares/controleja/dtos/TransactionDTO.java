@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.dtos;
 
+import com.cainanbt.softwares.controleja.dtos.validation.OnCreate;
 import com.cainanbt.softwares.controleja.enums.DrivingPredominance;
 import com.cainanbt.softwares.controleja.enums.FuelType;
 import com.cainanbt.softwares.controleja.enums.RecurrenceFrequency;
@@ -52,7 +53,7 @@ public class TransactionDTO {
     private List<@NotNull @Valid TransactionItemDTO> items;
     private Boolean trackItemReceipts;
 
-    @NotNull(message = "A data é obrigatória")
+    @NotNull(groups = OnCreate.class, message = "A data é obrigatória")
     private Long date;
 
     private UUID accountId;

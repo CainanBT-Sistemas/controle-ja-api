@@ -542,9 +542,10 @@ class SoftDeletedDataPurgeIntegrationTest extends BaseIntegrationTest {
                             id, user_id, account_id, category_id, credit_card_id,
                             parent_transaction_id, recurrence_rule_id, vehicle_id, gas_station_id,
                             date, name, type, amount, fixed, paid, enabled, full_tank,
-                            created_at, deleted_at
+                            created_at, deleted_at,
+                            track_item_receipts, item_receipts_closed, item_receipts_applied_amount
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'DESPESA', 10, false,
-                                  false, true, false, 1, ?)
+                                  false, true, false, 1, ?, false, false, 0)
                         """, id, userId, accountId, categoryId, creditCardId, parentId,
                 recurrenceId, vehicleId, gasStationId, "transaction-" + id, deletedAt);
         return id;

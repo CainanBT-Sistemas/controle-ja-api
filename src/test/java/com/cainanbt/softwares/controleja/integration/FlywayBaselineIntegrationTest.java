@@ -45,6 +45,8 @@ class FlywayBaselineIntegrationTest {
                     .withPassword("controleja");
 
     private static final Set<String> DOMAIN_TABLES = Set.of(
+            "internal_notices",
+            "internal_notice_reads",
             "users",
             "accounts",
             "category",
@@ -54,6 +56,7 @@ class FlywayBaselineIntegrationTest {
             "gas_station_rankings",
             "recurrence_rules",
             "transactions",
+            "transaction_item_receipts",
             "invoicess",
             "installment_plan",
             "closed_test_testers",
@@ -65,6 +68,9 @@ class FlywayBaselineIntegrationTest {
     private static final Map<String, Set<String>> EXPECTED_COLUMNS = expectedColumns();
 
     private static final Set<String> EXPECTED_FOREIGN_KEYS = Set.of(
+            "internal_notices_recipient_id_fkey",
+            "internal_notice_reads_notice_id_fkey",
+            "internal_notice_reads_user_id_fkey",
             "fk_accounts_user",
             "fk_category_parent",
             "fk_category_user",
@@ -89,6 +95,10 @@ class FlywayBaselineIntegrationTest {
             "fk_invoicess_transaction",
             "fk_invoicess_user",
             "fk_transactions_target_invoice",
+            "transaction_item_receipts_owner_id_fkey",
+            "transaction_item_receipts_user_id_fkey",
+            "transaction_item_receipts_account_id_fkey",
+            "transaction_item_receipts_movement_id_fkey",
             "fk_installment_plan_invoice",
             "fk_installment_plan_user",
             "fk_installment_advanced_from_invoice",
@@ -97,6 +107,8 @@ class FlywayBaselineIntegrationTest {
     );
 
     private static final Set<String> EXPECTED_INDEXES = Set.of(
+            "idx_internal_notices_recipient_date",
+            "idx_internal_notice_reads_notice",
             "idx_users_email_deleted",
             "idx_users_enabled_locked_deleted",
             "idx_accounts_user_deleted_type",
@@ -122,6 +134,8 @@ class FlywayBaselineIntegrationTest {
             "idx_transactions_vehicle_date",
             "idx_transactions_credit_card_date",
             "idx_transactions_target_invoice",
+            "idx_transaction_receipt_owner",
+            "idx_item_receipt_owner",
             "idx_invoices_user_expiration_deleted",
             "idx_invoices_user_card_expiration",
             "idx_invoices_card_month_year",
@@ -228,7 +242,7 @@ class FlywayBaselineIntegrationTest {
                     )
             );
             assertEquals(
-                    23,
+                    27,
                     jdbc.queryForObject(
                             "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                             Integer.class,
@@ -263,13 +277,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("12", current.getVersion().getVersion());
+        assertEquals("15", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                12,
+                15,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15') AND success = true",
                         Integer.class
                 )
         );
@@ -293,6 +307,7 @@ class FlywayBaselineIntegrationTest {
                         "GasStationRanking",
                         "RecurrenceRule",
                         "Transactions",
+                        "TransactionItemReceipt",
                         "Invoices",
                         "InstallmentPlan",
                         "ClosedTestTester",
@@ -418,7 +433,7 @@ class FlywayBaselineIntegrationTest {
                 )
         );
         assertEquals(
-                23,
+                27,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                         Integer.class,
@@ -669,6 +684,10 @@ class FlywayBaselineIntegrationTest {
                 "type"
         ));
         columns.put("transactions", Set.of(
+                "track_item_receipts",
+                "item_receipts_closed",
+                "item_receipt_owner_id",
+                "item_receipts_applied_amount",
                 "amount",
                 "original_amount",
                 "interest_amount",
@@ -704,6 +723,11 @@ class FlywayBaselineIntegrationTest {
                 "fuel_type",
                 "name",
                 "type"
+        ));
+        columns.put("transaction_item_receipts", Set.of(
+                "id", "owner_id", "user_id", "request_id", "item_id", "account_id",
+                "movement_id", "request_account_id", "account_name", "amount", "date",
+                "kind", "allocations", "created_at", "reversed_at"
         ));
         columns.put("invoicess", Set.of(
                 "amount",
@@ -759,6 +783,8 @@ class FlywayBaselineIntegrationTest {
                 "profile",
                 "reason"
         ));
+        columns.put("internal_notices", Set.of("id", "recipient_id", "type", "title", "body", "created_at"));
+        columns.put("internal_notice_reads", Set.of("user_id", "notice_id"));
         return Map.copyOf(columns);
     }
 }
