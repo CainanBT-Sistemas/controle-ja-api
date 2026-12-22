@@ -86,13 +86,6 @@ public class SoftDeletedDataPurgeService {
                 PurgeTable.INVOICES,
                 plan.ids(PurgeTable.INVOICES)
         ));
-        counts.put("gas_station_rankings", (long) repository.deleteGasStationRankings(
-                plan.ids(PurgeTable.GAS_STATIONS)
-        ));
-        counts.put("gas_stations", (long) repository.delete(
-                PurgeTable.GAS_STATIONS,
-                plan.ids(PurgeTable.GAS_STATIONS)
-        ));
         counts.put("recurrence_rules", (long) repository.delete(
                 PurgeTable.RECURRENCE_RULES,
                 plan.ids(PurgeTable.RECURRENCE_RULES)
@@ -162,7 +155,6 @@ public class SoftDeletedDataPurgeService {
         for (PurgeTable table : PurgeTable.values()) {
             counts.put(table.tableName(), 0L);
         }
-        counts.put("gas_station_rankings", 0L);
         counts.put("vehicle_logs", 0L);
         return counts;
     }

@@ -56,7 +56,6 @@ class VehicleTransactionProcessorTest {
         Transactions transaction = builder.build();
 
         assertNull(transaction.getVehicle());
-        assertNull(transaction.getGasStation());
         assertNull(transaction.getCurrentOdometer());
         verifyNoInteractions(vehicleService, transactionRepository, vehicleConsumptionCalculator);
     }

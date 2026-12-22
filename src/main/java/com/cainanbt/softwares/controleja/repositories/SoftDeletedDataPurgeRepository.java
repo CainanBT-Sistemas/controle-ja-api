@@ -71,11 +71,6 @@ public class SoftDeletedDataPurgeRepository {
             );
         }
 
-        int rankingCount = countByForeignKey(
-                "gas_station_rankings",
-                "gas_station_id",
-                candidates.get(PurgeTable.GAS_STATIONS)
-        );
         int vehicleLogCount = tableExists("vehicle_logs")
                 ? countByForeignKey("vehicle_logs", "vehicle_id", candidates.get(PurgeTable.VEHICLES))
                 : 0;
@@ -83,7 +78,6 @@ public class SoftDeletedDataPurgeRepository {
                 candidates,
                 considered,
                 permanentlyBlocked,
-                rankingCount,
                 vehicleLogCount
         );
     }
@@ -126,10 +120,6 @@ public class SoftDeletedDataPurgeRepository {
                 "DELETE FROM " + table.tableName() + " WHERE id IN (:ids)",
                 new MapSqlParameterSource("ids", ids)
         );
-    }
-
-    public int deleteGasStationRankings(Collection<UUID> stationIds) {
-        return deleteByForeignKey("gas_station_rankings", "gas_station_id", stationIds);
     }
 
     public int deleteVehicleLogs(Collection<UUID> vehicleIds) {
@@ -278,9 +268,6 @@ public class SoftDeletedDataPurgeRepository {
                 new Dependency(PurgeTable.TRANSACTIONS, "target_invoice_id"),
                 new Dependency(PurgeTable.INSTALLMENT_PLAN, "invoices_id"),
                 new Dependency(PurgeTable.INSTALLMENT_PLAN, "advanced_from_invoice_id")
-        ));
-        dependencies.put(PurgeTable.GAS_STATIONS, List.of(
-                new Dependency(PurgeTable.TRANSACTIONS, "gas_station_id")
         ));
         dependencies.put(PurgeTable.RECURRENCE_RULES, List.of(
                 new Dependency(PurgeTable.TRANSACTIONS, "recurrence_rule_id")

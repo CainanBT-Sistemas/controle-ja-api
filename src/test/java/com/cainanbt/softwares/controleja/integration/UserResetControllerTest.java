@@ -95,7 +95,6 @@ public class UserResetControllerTest extends BaseTest {
         assertEquals(accountsBefore, count("SELECT COUNT(*) FROM accounts WHERE user_id = ?", registered.userId()));
         assertTrue(count("SELECT COUNT(*) FROM installment_plan WHERE id = ?", seeded.installmentId()) > 0);
         assertTrue(count("SELECT COUNT(*) FROM invoicess WHERE id = ?", seeded.invoiceId()) > 0);
-        assertTrue(count("SELECT COUNT(*) FROM gas_station_rankings WHERE gas_station_id = ?", seeded.gasStationId()) > 0);
         assertTrue(count("SELECT COUNT(*) FROM vehicle_logs WHERE id = ?", seeded.vehicleLogId()) > 0);
     }
 
@@ -145,7 +144,6 @@ public class UserResetControllerTest extends BaseTest {
         UUID cardId = UUID.randomUUID();
         UUID vehicleId = UUID.randomUUID();
         UUID vehicleLogId = UUID.randomUUID();
-        UUID gasStationId = UUID.randomUUID();
         UUID invoiceId = UUID.randomUUID();
         UUID purchaseId = UUID.randomUUID();
         UUID installmentId = UUID.randomUUID();
@@ -176,14 +174,6 @@ public class UserResetControllerTest extends BaseTest {
                 VALUES (?, ?, ?, 'Log Reset')
                 """, vehicleLogId, vehicleId, now);
         jdbc.update("""
-                INSERT INTO gas_stations (created_at, id, user_id, name)
-                VALUES (?, ?, ?, 'Posto Reset')
-                """, now, gasStationId, userId);
-        jdbc.update("""
-                INSERT INTO gas_station_rankings (id, gas_station_id, fuel_type, refuel_count, score, updated_at)
-                VALUES (?, ?, 'GASOLINA', 1, 9.0, ?)
-                """, UUID.randomUUID(), gasStationId, now);
-        jdbc.update("""
                 INSERT INTO recurrence_rules (base_amount, created_at, start_date, account_id, category_id, id, user_id, frequency, name, status, type)
                 VALUES (100.00, ?, ?, ?, ?, ?, ?, 'MONTHLY', 'Recorrencia Reset', 'ACTIVE', 'DESPESA')
                 """, now, now, accountId, expenseCategoryId, recurrenceRuleId, userId);
@@ -205,9 +195,9 @@ public class UserResetControllerTest extends BaseTest {
                 """, now, now, defaultAccountId, expenseCategoryId, invoiceId, paymentTransactionId, userId);
         jdbc.update("UPDATE invoicess SET transaction_id = ? WHERE id = ?", paymentTransactionId, invoiceId);
         jdbc.update("""
-                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, recurrence_rule_id, vehicle_id, gas_station_id, current_odometer, liters, fuel_type, efficiency, id, user_id, name, type)
-                VALUES (100.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, ?, 1000.00, 40.0, 'GASOLINA', 10.0, ?, ?, 'Despesa Reset', 'DESPESA')
-                """, now, now, accountId, expenseCategoryId, recurrenceRuleId, vehicleId, gasStationId, UUID.randomUUID(), userId);
+                INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, recurrence_rule_id, vehicle_id, current_odometer, liters, fuel_type, efficiency, id, user_id, name, type)
+                VALUES (100.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, 1000.00, 40.0, 'GASOLINA', 10.0, ?, ?, 'Despesa Reset', 'DESPESA')
+                """, now, now, accountId, expenseCategoryId, recurrenceRuleId, vehicleId, UUID.randomUUID(), userId);
         jdbc.update("""
                 INSERT INTO transactions (amount, enabled, fixed, paid, track_item_receipts, item_receipts_closed, item_receipts_applied_amount, created_at, date, account_id, category_id, id, user_id, name, type)
                 VALUES (50.00, true, false, true, false, false, 0, ?, ?, ?, ?, ?, ?, 'Transferencia Saida Reset', 'TRANSFERENCIA_SAIDA')
@@ -218,7 +208,7 @@ public class UserResetControllerTest extends BaseTest {
                 """, now, now, defaultAccountId, transferCategoryId, transferOutId, transferInId, userId);
 
         assertNotEquals(0, count("SELECT COUNT(*) FROM transactions WHERE user_id = ?", userId));
-        return new SeededData(invoiceId, installmentId, gasStationId, vehicleLogId);
+        return new SeededData(invoiceId, installmentId, vehicleLogId);
     }
 
     private UUID findDefaultAccount(UUID userId) {
@@ -253,8 +243,6 @@ public class UserResetControllerTest extends BaseTest {
         assertEquals(0, count("SELECT COUNT(*) FROM credit_cards WHERE user_id = ?", userId));
         assertEquals(0, count("SELECT COUNT(*) FROM vehicles WHERE user_id = ?", userId));
         assertEquals(0, count("SELECT COUNT(*) FROM vehicle_logs WHERE id = ?", seeded.vehicleLogId()));
-        assertEquals(0, count("SELECT COUNT(*) FROM gas_stations WHERE user_id = ?", userId));
-        assertEquals(0, count("SELECT COUNT(*) FROM gas_station_rankings WHERE gas_station_id = ?", seeded.gasStationId()));
         assertEquals(0, count("SELECT COUNT(*) FROM installment_plan WHERE id = ?", seeded.installmentId()));
         assertEquals(0, count("SELECT COUNT(*) FROM invoicess WHERE id = ?", seeded.invoiceId()));
     }
@@ -293,6 +281,6 @@ public class UserResetControllerTest extends BaseTest {
     private record RegisteredUser(UUID userId, String token) {
     }
 
-    private record SeededData(UUID invoiceId, UUID installmentId, UUID gasStationId, UUID vehicleLogId) {
+    private record SeededData(UUID invoiceId, UUID installmentId, UUID vehicleLogId) {
     }
 }

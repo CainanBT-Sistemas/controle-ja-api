@@ -107,8 +107,8 @@ pg_restore \
   "$DECRYPTED_DUMP" | psql -v ON_ERROR_STOP=1
 
 readonly REQUIRED_TABLES=(
-  users accounts category credit_cards vehicles gas_stations
-  gas_station_rankings recurrence_rules transactions invoicess installment_plan
+  users accounts category credit_cards vehicles
+  recurrence_rules transactions invoicess installment_plan
   closed_test_testers flyway_schema_history
 )
 

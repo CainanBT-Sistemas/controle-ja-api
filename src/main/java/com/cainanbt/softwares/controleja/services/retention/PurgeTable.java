@@ -4,7 +4,6 @@ public enum PurgeTable {
     INSTALLMENT_PLAN("installment_plan"),
     TRANSACTIONS("transactions"),
     INVOICES("invoicess"),
-    GAS_STATIONS("gas_stations"),
     RECURRENCE_RULES("recurrence_rules"),
     CREDIT_CARDS("credit_cards"),
     VEHICLES("vehicles"),

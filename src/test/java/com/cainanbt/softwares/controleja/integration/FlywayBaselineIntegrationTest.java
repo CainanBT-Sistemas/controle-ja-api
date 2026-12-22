@@ -52,8 +52,6 @@ class FlywayBaselineIntegrationTest {
             "category",
             "credit_cards",
             "vehicles",
-            "gas_stations",
-            "gas_station_rankings",
             "recurrence_rules",
             "transactions",
             "transaction_item_receipts",
@@ -77,8 +75,6 @@ class FlywayBaselineIntegrationTest {
             "fk_credit_cards_account",
             "fk_credit_cards_user",
             "fk_vehicles_user",
-            "fk_gas_stations_user",
-            "fk_gas_station_rankings_station",
             "fk_recurrence_rules_account",
             "fk_recurrence_rules_category",
             "fk_recurrence_rules_target_account",
@@ -86,7 +82,6 @@ class FlywayBaselineIntegrationTest {
             "fk_transactions_account",
             "fk_transactions_category",
             "fk_transactions_credit_card",
-            "fk_transactions_gas_station",
             "fk_transactions_parent",
             "fk_transactions_recurrence_rule",
             "fk_transactions_user",
@@ -120,10 +115,6 @@ class FlywayBaselineIntegrationTest {
             "idx_credit_cards_account_deleted",
             "idx_vehicles_user_deleted",
             "idx_vehicles_user_plate_deleted",
-            "idx_gas_stations_user_deleted",
-            "idx_gas_stations_user_name_deleted",
-            "idx_gas_rankings_station_fuel",
-            "idx_gas_rankings_score",
             "idx_recurrence_user_status_deleted",
             "idx_recurrence_status_deleted",
             "idx_recurrence_account_deleted",
@@ -151,7 +142,6 @@ class FlywayBaselineIntegrationTest {
             "idx_installment_plan_purge_deleted_id",
             "idx_transactions_purge_deleted_id",
             "idx_invoicess_purge_deleted_id",
-            "idx_gas_stations_purge_deleted_id",
             "idx_recurrence_rules_purge_deleted_id",
             "idx_credit_cards_purge_deleted_id",
             "idx_vehicles_purge_deleted_id",
@@ -277,13 +267,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("15", current.getVersion().getVersion());
+        assertEquals("16", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                15,
+                16,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16') AND success = true",
                         Integer.class
                 )
         );
@@ -303,8 +293,6 @@ class FlywayBaselineIntegrationTest {
                         "Category",
                         "CreditCard",
                         "Vehicle",
-                        "GasStation",
-                        "GasStationRanking",
                         "RecurrenceRule",
                         "Transactions",
                         "TransactionItemReceipt",
@@ -635,36 +623,6 @@ class FlywayBaselineIntegrationTest {
                 "name",
                 "plate"
         ));
-        columns.put("gas_stations", Set.of(
-                "created_at",
-                "deleted_at",
-                "updated_at",
-                "id",
-                "user_id",
-                "address",
-                "city",
-                "name",
-                "state"
-        ));
-        columns.put("gas_station_rankings", Set.of(
-                "adjusted_avg_kml",
-                "avg_cost_per_km",
-                "avg_kml",
-                "city_refuel_count",
-                "last_price_per_liter",
-                "refuel_count",
-                "road_refuel_count",
-                "score",
-                "total_adjusted_distance",
-                "total_amount",
-                "total_distance",
-                "total_liters",
-                "unknown_refuel_count",
-                "updated_at",
-                "gas_station_id",
-                "id",
-                "fuel_type"
-        ));
         columns.put("recurrence_rules", Set.of(
                 "base_amount",
                 "created_at",
@@ -711,7 +669,6 @@ class FlywayBaselineIntegrationTest {
                 "account_id",
                 "category_id",
                 "credit_card_id",
-                "gas_station_id",
                 "id",
                 "parent_transaction_id",
                 "recurrence_rule_id",
