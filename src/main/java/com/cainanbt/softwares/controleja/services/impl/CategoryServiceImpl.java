@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.repositories.GoalRepository;
 import com.cainanbt.softwares.controleja.dtos.CategoryDTO;
 import com.cainanbt.softwares.controleja.entities.Category;
 import com.cainanbt.softwares.controleja.entities.Users;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @RequiredArgsConstructor
 @Service
@@ -33,6 +35,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final CategoryFactory categoryFactory = new CategoryFactory();
 
     private final CategoryRepository repository;
+    private final GoalRepository goalRepository;
     private final TransactionRepository transactionRepository;
     private final EntitlementMutationGuard entitlementGuard;
 
@@ -110,8 +113,13 @@ public class CategoryServiceImpl implements CategoryService {
         Category category = findMyCategoryById(id);
         entitlementGuard.requireAvailable(category);
 
+        String previousType = category.getCategoryType();
         applyCategoryFields(category, dto);
         applyParentChange(category, dto, currentUser);
+        if (TransactionType.DESPESA.name().equals(previousType)
+                && !previousType.equals(category.getCategoryType())) {
+            goalRepository.deleteByCategoryIds(List.of(category.getId()));
+        }
 
         category.setUpdatedAt(DateUtils.getEpochNow());
 
@@ -134,6 +142,8 @@ public class CategoryServiceImpl implements CategoryService {
 
         category.setDeletedAt(now);
         repository.save(category);
+        goalRepository.deleteByCategoryIds(Stream.concat(Stream.of(category), subCategories.stream())
+                .map(Category::getId).toList());
     }
 
     /**

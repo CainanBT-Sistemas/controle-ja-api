@@ -68,26 +68,31 @@ public class FcmPushSender implements PushSender {
     }
 
     @Override
-    public synchronized Result send(String token, PushKind kind) {
+    public Result send(String token, PushKind kind) {
+        return send(token, kind, BODY);
+    }
+
+    @Override
+    public synchronized Result send(String token, PushKind kind, String body) {
         if (credentialFile.isBlank()) {
             log.info("push_simulated kind={}", kind.value());
             return Result.SENT;
         }
         try {
             authenticate();
-            return deliver(token, kind);
+            return deliver(token, kind, body);
         } catch (IOException | GeneralSecurityException | JOSEException | RuntimeException exception) {
             log.error("push_send_failed kind={} exception={}", kind.value(), exception.getClass().getSimpleName());
             return Result.FAILED;
         }
     }
 
-    private Result deliver(String token, PushKind kind) throws IOException {
+    private Result deliver(String token, PushKind kind, String text) throws IOException {
         URI url = UriComponentsBuilder.fromUriString("https://fcm.googleapis.com/v1/projects")
                 .pathSegment(projectId, "messages:send").build().toUri();
         String body = mapper.writeValueAsString(Map.of("message", Map.of(
                 "token", token,
-                "notification", Map.of("title", TITLE, "body", BODY),
+                "notification", Map.of("title", TITLE, "body", text),
                 "data", Map.of("kind", kind.value()))));
         try (ClientHttpResponse response = post(url, MediaType.APPLICATION_JSON, body, accessToken)) {
             int status = response.getStatusCode().value();

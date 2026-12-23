@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.enums.AccountType;
+import com.cainanbt.softwares.controleja.repositories.GoalRepository;
 import com.cainanbt.softwares.controleja.dtos.AccountDTO;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Users;
@@ -37,6 +39,7 @@ public class AccountsServiceImpl implements AccountsService {
     private final AccountDomainValidator accountDomainValidator = new AccountDomainValidator();
 
     private final AccountsRepository repository;
+    private final GoalRepository goalRepository;
     private final TransactionRepository transactionRepository;
     private final RecurrenceRuleRepository recurrenceRuleRepository;
     private final CreditCardRepository creditCardRepository;
@@ -118,6 +121,7 @@ public class AccountsServiceImpl implements AccountsService {
      * Atualiza dados cadastrais editáveis e preserva saldos movimentados por transações.
      */
     @Override
+    @Transactional
     public Accounts updateAccount(UUID id, AccountDTO dto) {
         Users currentUser = SecurityContextUtils.getCurrentUser();
         entitlementGuard.reconcileForMutation(currentUser);
@@ -129,7 +133,12 @@ public class AccountsServiceImpl implements AccountsService {
         accountDomainValidator.validateUniqueNameAndType(repository, currentUser.getId(), normalizedName, dto.getType(), account.getId());
 
         if (dto.getName() != null) account.setName(normalizedName);
-        if (dto.getType() != null) account.setType(dto.getType());
+        if (dto.getType() != null) {
+            if (account.getType() == AccountType.SAVINGS && dto.getType() != AccountType.SAVINGS) {
+                goalRepository.deleteByAccountId(account.getId());
+            }
+            account.setType(dto.getType());
+        }
         if (dto.getInstitution() != null) account.setInstitution(normalizeInstitution(dto.getInstitution()));
         if (dto.getIcon() != null) account.setIcon(resolveOrDefault(dto.getIcon(), DEFAULT_ICON));
         if (dto.getColor() != null) account.setColor(resolveOrDefault(dto.getColor(), DEFAULT_COLOR));
@@ -154,6 +163,7 @@ public class AccountsServiceImpl implements AccountsService {
 
         account.setDeletedAt(DateUtils.getEpochNow());
         repository.save(account);
+        goalRepository.deleteByAccountId(account.getId());
     }
 
     /**

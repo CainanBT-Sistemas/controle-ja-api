@@ -40,6 +40,27 @@ public class PushNotifier {
         dispatch(PushKind.SUPPORT, () -> repository.supportReplyTokens(event.userId()));
     }
 
+    public record GoalPush(String token, String body) {
+        // toString sobrescrito para o token nunca ir a log.
+        @Override
+        public String toString() {
+            return "GoalPush[]";
+        }
+    }
+
+    /** Uma tarefa so para o lote: os avisos ja reservados nao disputam a fila. */
+    public void sendGoalAlerts(List<GoalPush> pushes) {
+        if (pushes.isEmpty()) {
+            return;
+        }
+        try {
+            executor.execute(() -> pushes.forEach(push -> deliver(PushKind.GOAL, push.token(),
+                    () -> sender.send(push.token(), PushKind.GOAL, push.body()))));
+        } catch (RuntimeException exception) {
+            logFailure(PushKind.GOAL, exception);
+        }
+    }
+
     private void dispatch(PushKind kind, Supplier<List<String>> tokens) {
         try {
             executor.execute(() -> deliver(kind, tokens));
@@ -50,15 +71,15 @@ public class PushNotifier {
 
     private void deliver(PushKind kind, Supplier<List<String>> tokens) {
         try {
-            tokens.get().forEach(token -> deliver(kind, token));
+            tokens.get().forEach(token -> deliver(kind, token, () -> sender.send(token, kind)));
         } catch (RuntimeException exception) {
             logFailure(kind, exception);
         }
     }
 
-    private void deliver(PushKind kind, String token) {
+    private void deliver(PushKind kind, String token, Supplier<PushSender.Result> send) {
         try {
-            if (sender.send(token, kind) == PushSender.Result.INVALID_TOKEN) {
+            if (send.get() == PushSender.Result.INVALID_TOKEN) {
                 repository.deleteInvalidToken(token);
             }
         } catch (RuntimeException exception) {

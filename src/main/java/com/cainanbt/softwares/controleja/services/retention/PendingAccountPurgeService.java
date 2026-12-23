@@ -78,6 +78,7 @@ public class PendingAccountPurgeService {
 
         candidates.forEach(operationalDataResetter::deleteOperationalData);
         candidates.forEach(operationalDataResetter::deletePushPreferences);
+        candidates.forEach(operationalDataResetter::deleteGoalSettings);
         int tokens = repository.deleteTokens(candidates);
         int users = repository.hardDeleteEligibleUsers(candidates, cutoff);
         if (users != candidates.size()) {

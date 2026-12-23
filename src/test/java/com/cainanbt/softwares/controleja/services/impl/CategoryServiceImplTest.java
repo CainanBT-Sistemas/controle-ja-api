@@ -31,6 +31,9 @@ class CategoryServiceImplTest {
     @Mock
     private TransactionRepository transactionRepository;
 
+    @Mock
+    private com.cainanbt.softwares.controleja.repositories.GoalRepository goalRepository;
+
     @InjectMocks
     private CategoryServiceImpl service;
 

@@ -71,6 +71,9 @@ app:
     firebase:
       # Caminho do JSON da conta de servico, fora do repositorio. Vazio: envio simulado.
       service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
+  goals:
+    alerts:
+      delay-ms: ${GOAL_ALERT_DELAY_MS:300000}
   billing:
     google-play:
       enabled: ${BILLING_GOOGLE_PLAY_ENABLED:false}

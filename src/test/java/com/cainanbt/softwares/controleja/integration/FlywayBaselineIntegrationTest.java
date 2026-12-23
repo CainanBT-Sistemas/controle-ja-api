@@ -64,7 +64,10 @@ class FlywayBaselineIntegrationTest {
             "account_action_tokens",
             "billing_purchases",
             "billing_events",
-            "plus_trials"
+            "plus_trials",
+            "goals",
+            "goal_settings",
+            "goal_alerts"
     );
 
     private static final Map<String, Set<String>> EXPECTED_COLUMNS = expectedColumns();
@@ -106,7 +109,12 @@ class FlywayBaselineIntegrationTest {
             "fk_installment_advanced_from_invoice",
             "fk_account_action_tokens_user",
             "fk_billing_purchases_user",
-            "fk_plus_trials_user"
+            "fk_plus_trials_user",
+            "fk_goals_user",
+            "fk_goals_category",
+            "fk_goals_account",
+            "fk_goal_settings_user",
+            "fk_goal_alerts_goal"
     );
 
     private static final Set<String> EXPECTED_INDEXES = Set.of(
@@ -278,16 +286,33 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("20", current.getVersion().getVersion());
+        assertEquals("21", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                20,
+                21,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21') AND success = true",
                         Integer.class
                 )
         );
+    }
+
+    /** Regras da V21 que o schema gerado pelo Hibernate nos demais testes nao tem. */
+    private void assertGoalConstraints(JdbcTemplate jdbc) {
+        assertEquals(5, jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = 'public' AND delete_rule = 'CASCADE' "
+                        + "AND (constraint_name LIKE 'fk_goals_%' OR constraint_name LIKE 'fk_goal_%')",
+                Integer.class));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM pg_indexes WHERE indexname = 'uk_goals_emergency_reserve' "
+                        + "AND indexdef LIKE 'CREATE UNIQUE INDEX%WHERE emergency_reserve'",
+                Integer.class));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.check_constraints "
+                        + "WHERE constraint_schema = 'public' AND constraint_name = 'ck_goals_type'",
+                Integer.class));
     }
 
     private void assertJpaRecognizesAllEntities(ConfigurableApplicationContext context) {
@@ -301,6 +326,9 @@ class FlywayBaselineIntegrationTest {
                 Set.of(
                         "Users",
                         "PlusTrial",
+                        "Goal",
+                        "GoalSettings",
+                        "GoalAlert",
                         "Accounts",
                         "Category",
                         "CreditCard",
@@ -364,6 +392,8 @@ class FlywayBaselineIntegrationTest {
                         + "WHERE constraint_schema = 'public' AND constraint_name = 'uq_billing_purchases_fingerprint'",
                 String.class
         ));
+
+        assertGoalConstraints(jdbc);
 
         Set<String> indexes = Set.copyOf(jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes "
@@ -527,6 +557,10 @@ class FlywayBaselineIntegrationTest {
                 "base_plan_id", "order_id", "official_state", "subscription", "active", "acknowledged", "starts_at",
                 "expires_at", "verified_at", "auto_renew", "linked_fingerprint", "superseded", "created_at"
         ));
+        columns.put("goals", Set.of("id", "user_id", "type", "category_id", "account_id", "name", "target_amount",
+                "target_date", "emergency_reserve", "created_at", "updated_at"));
+        columns.put("goal_settings", Set.of("user_id", "net_salary", "alerts_enabled"));
+        columns.put("goal_alerts", Set.of("goal_id", "month", "threshold"));
         columns.put("plus_trials", Set.of("user_id", "started_at", "expires_at", "extended_at"));
         columns.put("billing_events", Set.of(
                 "id", "fingerprint", "type", "received_at", "processed_at", "status", "error_code"
