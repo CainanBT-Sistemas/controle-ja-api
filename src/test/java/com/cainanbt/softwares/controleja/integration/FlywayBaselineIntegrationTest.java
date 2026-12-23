@@ -63,7 +63,8 @@ class FlywayBaselineIntegrationTest {
             "closed_test_testers",
             "account_action_tokens",
             "billing_purchases",
-            "billing_events"
+            "billing_events",
+            "plus_trials"
     );
 
     private static final Map<String, Set<String>> EXPECTED_COLUMNS = expectedColumns();
@@ -104,7 +105,8 @@ class FlywayBaselineIntegrationTest {
             "fk_installment_plan_user",
             "fk_installment_advanced_from_invoice",
             "fk_account_action_tokens_user",
-            "fk_billing_purchases_user"
+            "fk_billing_purchases_user",
+            "fk_plus_trials_user"
     );
 
     private static final Set<String> EXPECTED_INDEXES = Set.of(
@@ -276,13 +278,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("19", current.getVersion().getVersion());
+        assertEquals("20", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                19,
+                20,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20') AND success = true",
                         Integer.class
                 )
         );
@@ -298,6 +300,7 @@ class FlywayBaselineIntegrationTest {
         assertEquals(
                 Set.of(
                         "Users",
+                        "PlusTrial",
                         "Accounts",
                         "Category",
                         "CreditCard",
@@ -349,6 +352,11 @@ class FlywayBaselineIntegrationTest {
         assertEquals("CASCADE", jdbc.queryForObject(
                 "SELECT delete_rule FROM information_schema.referential_constraints "
                         + "WHERE constraint_schema = 'public' AND constraint_name = 'fk_billing_purchases_user'",
+                String.class
+        ));
+        assertEquals("CASCADE", jdbc.queryForObject(
+                "SELECT delete_rule FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = 'public' AND constraint_name = 'fk_plus_trials_user'",
                 String.class
         ));
         assertEquals("fingerprint", jdbc.queryForObject(
@@ -519,6 +527,7 @@ class FlywayBaselineIntegrationTest {
                 "base_plan_id", "order_id", "official_state", "subscription", "active", "acknowledged", "starts_at",
                 "expires_at", "verified_at", "auto_renew", "linked_fingerprint", "superseded", "created_at"
         ));
+        columns.put("plus_trials", Set.of("user_id", "started_at", "expires_at", "extended_at"));
         columns.put("billing_events", Set.of(
                 "id", "fingerprint", "type", "received_at", "processed_at", "status", "error_code"
         ));

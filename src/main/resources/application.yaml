@@ -93,6 +93,9 @@ app:
       max-tickets-per-hour: ${SUPPORT_MAX_TICKETS_PER_HOUR:5}
     closed-test:
       enabled: ${CLOSED_TEST_ENABLED:false}
+    # Ativacao e prorrogacao do teste do Plus. Acompanha o teste fechado se nao for definida.
+    plus-trial:
+      enabled: ${PLUS_TRIAL_ENABLED:${CLOSED_TEST_ENABLED:false}}
     login-limit:
       max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
       ip-max-attempts: ${LOGIN_IP_MAX_ATTEMPTS:30}
