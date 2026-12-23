@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /** Sem salario fixo, os demais campos sao ignorados. */
 public record SalaryDTO(
@@ -20,6 +21,6 @@ public record SalaryDTO(
         @Min(value = 0, message = "Dependentes não pode ser negativo")
         @Max(value = 20, message = "Informe até 20 dependentes") Integer dependents,
         @Size(max = 20, message = "Informe até 20 descontos") List<@NotNull @Valid SalaryDeductionDTO> deductions,
-        @Min(value = 1, message = "Informe um dia de 1 a 31")
-        @Max(value = 31, message = "Informe um dia de 1 a 31") Integer payDay) {
+        @Valid SalaryPaymentDTO payment,
+        UUID launchAccountId) {
 }

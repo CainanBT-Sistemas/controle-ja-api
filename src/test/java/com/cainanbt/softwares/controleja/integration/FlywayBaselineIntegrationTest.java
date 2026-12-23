@@ -70,7 +70,8 @@ class FlywayBaselineIntegrationTest {
             "goal_alerts",
             "salary_profiles",
             "salary_deductions",
-            "salary_receipts"
+            "salary_receipts",
+            "salary_entries"
     );
 
     private static final Map<String, Set<String>> EXPECTED_COLUMNS = expectedColumns();
@@ -120,7 +121,8 @@ class FlywayBaselineIntegrationTest {
             "fk_goal_alerts_goal",
             "fk_salary_profiles_user",
             "fk_salary_deductions_profile",
-            "fk_salary_receipts_user"
+            "fk_salary_receipts_user",
+            "fk_salary_entries_user"
     );
 
     private static final Set<String> EXPECTED_INDEXES = Set.of(
@@ -292,13 +294,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("24", current.getVersion().getVersion());
+        assertEquals("25", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                24,
+                25,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25') AND success = true",
                         Integer.class
                 )
         );
@@ -334,6 +336,7 @@ class FlywayBaselineIntegrationTest {
                         "PlusTrial",
                         "SalaryProfile",
                         "SalaryReceipt",
+                        "SalaryEntry",
                         "Goal",
                         "GoalSettings",
                         "GoalAlert",
@@ -568,9 +571,12 @@ class FlywayBaselineIntegrationTest {
         columns.put("goals", Set.of("id", "user_id", "type", "category_id", "account_id", "name", "target_amount",
                 "target_date", "emergency_reserve", "sort_order", "created_at", "updated_at"));
         columns.put("goal_settings", Set.of("user_id", "net_salary", "alerts_enabled"));
-        columns.put("salary_profiles", Set.of("user_id", "fixed_salary", "gross_salary", "dependents", "pay_day", "updated_at"));
+        columns.put("salary_profiles", Set.of("user_id", "fixed_salary", "gross_salary", "dependents", "first_day", "pay_count",
+                "first_day_type", "second_day_type", "second_day", "advance_percent", "first_amount", "second_amount",
+                "launch_account_id", "updated_at"));
+        columns.put("salary_entries", Set.of("id", "user_id", "reference_month", "part", "transaction_id"));
         columns.put("salary_deductions", Set.of("user_id", "position", "name", "amount"));
-        columns.put("salary_receipts", Set.of("id", "user_id", "reference_month", "expected_amount",
+        columns.put("salary_receipts", Set.of("id", "user_id", "reference_month", "part", "expected_amount",
                 "received_amount"));
         columns.put("goal_alerts", Set.of("goal_id", "month", "threshold"));
         columns.put("plus_trials", Set.of("user_id", "started_at", "expires_at", "extended_at"));

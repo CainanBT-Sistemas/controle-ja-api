@@ -24,6 +24,8 @@ public class SalaryReceipt {
     private UUID userId;
     @Column(name = "reference_month", nullable = false, length = 7)
     private String month;
+    @Column(nullable = false)
+    private int part = 1;
     @Column(name = "expected_amount", nullable = false, precision = 38, scale = 2)
     private BigDecimal expected;
     @Column(name = "received_amount", nullable = false, precision = 38, scale = 2)

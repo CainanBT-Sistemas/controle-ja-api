@@ -29,7 +29,7 @@ public class SalaryController {
     }
 
     @PostMapping("/preview")
-    public SalaryResponseDTO.Breakdown preview(@Valid @RequestBody SalaryDTO dto) {
+    public SalaryResponseDTO.Preview preview(@Valid @RequestBody SalaryDTO dto) {
         return service.preview(dto);
     }
 
@@ -38,14 +38,21 @@ public class SalaryController {
         return service.save(dto);
     }
 
+    /** Lanca as receitas previstas que faltam. */
+    @PostMapping("/sync")
+    public SalaryResponseDTO sync() {
+        return service.sync();
+    }
+
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete() {
         service.delete();
     }
 
-    @PutMapping("/receipts/{month}")
-    public SalaryResponseDTO confirm(@PathVariable String month, @Valid @RequestBody SalaryReceiptDTO dto) {
-        return service.confirm(month, dto.received());
+    @PutMapping("/receipts/{month}/{part}")
+    public SalaryResponseDTO confirm(@PathVariable String month, @PathVariable int part,
+                                     @Valid @RequestBody SalaryReceiptDTO dto) {
+        return service.confirm(month, part, dto.received());
     }
 }

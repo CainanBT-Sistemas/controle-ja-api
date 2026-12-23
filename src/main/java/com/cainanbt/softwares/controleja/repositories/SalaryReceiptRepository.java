@@ -11,9 +11,9 @@ import java.util.UUID;
 
 public interface SalaryReceiptRepository extends JpaRepository<SalaryReceipt, UUID> {
 
-    List<SalaryReceipt> findTop12ByUserIdOrderByMonthDesc(UUID userId);
+    List<SalaryReceipt> findTop24ByUserIdOrderByMonthDescPartDesc(UUID userId);
 
-    Optional<SalaryReceipt> findByUserIdAndMonth(UUID userId, String month);
+    Optional<SalaryReceipt> findByUserIdAndMonthAndPart(UUID userId, String month, int part);
 
     @Modifying
     @Query("DELETE FROM SalaryReceipt r WHERE r.userId = :userId")
