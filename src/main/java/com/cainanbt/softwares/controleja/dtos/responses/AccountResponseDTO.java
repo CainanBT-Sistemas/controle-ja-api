@@ -20,6 +20,7 @@ public class AccountResponseDTO {
     private String icon;
     private String color;
     private Boolean isDefault;
+    private Boolean isMain;
     private Boolean calculateBalance;
 
     public static AccountResponseDTO toDTO(Accounts entity) {
@@ -34,6 +35,7 @@ public class AccountResponseDTO {
         dto.setIcon(entity.getIcon());
         dto.setColor(entity.getColor());
         dto.setIsDefault(entity.getIsDefault());
+        dto.setIsMain(entity.getIsMain());
         dto.setCalculateBalance(entity.getCalculateBalance());
         return dto;
     }

@@ -66,6 +66,12 @@ public class Accounts {
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
 
+    /** Conta que o usuário escolheu para aparecer primeiro. */
+    @Builder.Default
+    @ColumnDefault("false")
+    @Column(name = "is_main", nullable = false)
+    private Boolean isMain = false;
+
     @Column(nullable = false)
     private Boolean enabled;
     @Builder.Default

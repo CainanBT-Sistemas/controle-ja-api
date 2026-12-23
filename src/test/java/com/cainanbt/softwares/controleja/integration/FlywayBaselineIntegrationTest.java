@@ -286,13 +286,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("21", current.getVersion().getVersion());
+        assertEquals("22", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                21,
+                22,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22') AND success = true",
                         Integer.class
                 )
         );
@@ -612,6 +612,7 @@ class FlywayBaselineIntegrationTest {
                 "current_balance",
                 "enabled",
                 "initial_balance",
+                "is_main",
                 "is_default",
                 "plan_restricted",
                 "created_at",

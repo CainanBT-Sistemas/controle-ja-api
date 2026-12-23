@@ -229,4 +229,49 @@ public class AccountsControllerTest extends BaseTest {
                 .then().statusCode(200)
                 .extract().path("id");
     }
+
+    @Test
+    @DisplayName("Conta principal vem primeiro e as demais por saldo; só existe uma principal")
+    void shouldListMainAccountFirstAndOthersByBalance() {
+        // O plano gratuito aceita 3 contas: a Carteira do cadastro e mais duas.
+        String main = createBank("Do dia a dia", "50.00", true);
+        String big = createBank("Grande", "900.00", false);
+
+        given().header("Authorization", "Bearer " + token)
+                .when().get("/accounts")
+                .then().statusCode(200)
+                .body("[0].id", is(main))
+                .body("[0].isMain", is(true))
+                .body("[1].id", is(big));
+
+        AccountDTO change = new AccountDTO();
+        change.setName("Grande");
+        change.setType(AccountType.BANK);
+        change.setInitialBalance(new BigDecimal("900.00"));
+        change.setIsMain(true);
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(change)
+                .when().put("/accounts/" + big)
+                .then().statusCode(200);
+
+        given().header("Authorization", "Bearer " + token)
+                .when().get("/accounts")
+                .then().statusCode(200)
+                .body("[0].id", is(big))
+                .body("findAll { it.isMain }", hasSize(1));
+    }
+
+    private String createBank(String name, String balance, boolean main) {
+        AccountDTO account = new AccountDTO();
+        account.setName(name);
+        account.setType(AccountType.BANK);
+        account.setInitialBalance(new BigDecimal(balance));
+        account.setInstitution("Banco");
+        account.setIsMain(main);
+        return given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(account)
+                .when().post("/accounts")
+                .then().statusCode(200)
+                .extract().path("id");
+    }
 }

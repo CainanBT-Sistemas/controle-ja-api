@@ -61,6 +61,11 @@ public class AccountsServiceImpl implements AccountsService {
         String normalizedName = normalizeName(dto.getName());
         accountDomainValidator.validateUniqueNameAndType(repository, user.getId(), normalizedName, dto.getType(), null);
 
+        boolean main = Boolean.TRUE.equals(dto.getIsMain());
+        if (main) {
+            repository.clearMainByUserId(user.getId());
+        }
+
         Accounts newAccount = Accounts.builder()
                 .id(ID.generate())
                 .name(normalizedName)
@@ -76,6 +81,7 @@ public class AccountsServiceImpl implements AccountsService {
                 .icon(resolveOrDefault(dto.getIcon(), DEFAULT_ICON))
                 .color(resolveOrDefault(dto.getColor(), DEFAULT_COLOR))
                 .isDefault(dto.getIsDefault() != null ? dto.getIsDefault() : false)
+                .isMain(main)
                 .build();
 
         return repository.save(newAccount);
@@ -143,6 +149,10 @@ public class AccountsServiceImpl implements AccountsService {
         if (dto.getIcon() != null) account.setIcon(resolveOrDefault(dto.getIcon(), DEFAULT_ICON));
         if (dto.getColor() != null) account.setColor(resolveOrDefault(dto.getColor(), DEFAULT_COLOR));
         if (dto.getIsDefault() != null) account.setIsDefault(dto.getIsDefault());
+        if (dto.getIsMain() != null) {
+            if (dto.getIsMain()) repository.clearMainByUserId(currentUser.getId());
+            account.setIsMain(dto.getIsMain());
+        }
         if (dto.getCalculateBalance() != null) account.setCalculateBalance(dto.getCalculateBalance());
 
         account.setUpdatedAt(DateUtils.getEpochNow());
