@@ -48,6 +48,8 @@ class FlywayBaselineIntegrationTest {
             "internal_notices",
             "internal_notice_reads",
             "support_tickets",
+            "push_tokens",
+            "push_preferences",
             "users",
             "accounts",
             "category",
@@ -69,6 +71,8 @@ class FlywayBaselineIntegrationTest {
     private static final Set<String> EXPECTED_FOREIGN_KEYS = Set.of(
             "internal_notices_recipient_id_fkey",
             "support_tickets_user_id_fkey",
+            "push_tokens_user_id_fkey",
+            "push_preferences_user_id_fkey",
             "internal_notice_reads_notice_id_fkey",
             "internal_notice_reads_user_id_fkey",
             "fk_accounts_user",
@@ -107,6 +111,7 @@ class FlywayBaselineIntegrationTest {
             "idx_internal_notices_recipient_date",
             "idx_support_tickets_user_date",
             "idx_support_tickets_status_date",
+            "idx_push_tokens_user",
             "idx_internal_notice_reads_notice",
             "idx_users_email_deleted",
             "idx_users_enabled_locked_deleted",
@@ -271,13 +276,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("18", current.getVersion().getVersion());
+        assertEquals("19", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                18,
+                19,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19') AND success = true",
                         Integer.class
                 )
         );
@@ -306,7 +311,9 @@ class FlywayBaselineIntegrationTest {
                         "AccountActionToken",
                         "BillingPurchase",
                         "BillingEvent",
-                        "SupportTicket"
+                        "SupportTicket",
+                        "PushToken",
+                        "PushPreference"
                 ),
                 entityNames
         );
@@ -751,6 +758,8 @@ class FlywayBaselineIntegrationTest {
                 "id", "number", "user_id", "type", "title", "description", "screen", "app_version",
                 "environment", "platform", "status", "response", "created_at", "responded_at", "attachment_count"
         ));
+        columns.put("push_tokens", Set.of("id", "user_id", "token", "platform", "created_at", "last_seen_at"));
+        columns.put("push_preferences", Set.of("user_id", "promotions", "support_replies", "last_promotion_on"));
         return Map.copyOf(columns);
     }
 }

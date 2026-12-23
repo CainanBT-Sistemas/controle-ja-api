@@ -30,6 +30,7 @@ public class UserOperationalDataResetter {
         deleteCategories(userId);
         deleteAccounts(userId);
         deleteSupportTickets(userId);
+        deletePushData(userId);
     }
 
     private void breakCircularReferences(UUID userId) {
@@ -97,6 +98,11 @@ public class UserOperationalDataResetter {
 
     private void deleteSupportTickets(UUID userId) {
         execute("DELETE FROM support_tickets WHERE user_id = CAST(:userId AS uuid)", userId);
+    }
+
+    private void deletePushData(UUID userId) {
+        execute("DELETE FROM push_tokens WHERE user_id = CAST(:userId AS uuid)", userId);
+        execute("DELETE FROM push_preferences WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
     private void execute(String sql, UUID userId) {

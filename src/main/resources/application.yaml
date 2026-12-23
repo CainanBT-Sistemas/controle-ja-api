@@ -66,6 +66,10 @@ spring:
             user-name-attribute: sub
 
 app:
+  push:
+    firebase:
+      # Caminho do JSON da conta de servico, fora do repositorio. Vazio: envio simulado.
+      service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
   billing:
     google-play:
       enabled: ${BILLING_GOOGLE_PLAY_ENABLED:false}

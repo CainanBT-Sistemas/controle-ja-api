@@ -1,12 +1,15 @@
 package com.cainanbt.softwares.controleja.controller;
 
+import com.cainanbt.softwares.controleja.services.push.NoticePublished;
 import com.cainanbt.softwares.controleja.utils.SecurityContextUtils;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -25,8 +28,11 @@ public class InternalNoticeController {
 
     private final JdbcTemplate jdbc;
 
-    public InternalNoticeController(JdbcTemplate jdbc) {
+    private final ApplicationEventPublisher events;
+
+    public InternalNoticeController(JdbcTemplate jdbc, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
+        this.events = events;
     }
 
     public enum Type { PROMOTION, RELEASE, SYSTEM, MAINTENANCE, ACCOUNT, LEGAL }
@@ -77,6 +83,7 @@ public class InternalNoticeController {
     }
 
     @PostMapping
+    @Transactional
     @ResponseStatus(HttpStatus.CREATED)
     public Published publish(@Valid @RequestBody Publish request) {
         UUID id = UUID.randomUUID();
@@ -89,6 +96,7 @@ public class InternalNoticeController {
         if (inserted == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Destinatário não encontrado.");
         }
+        events.publishEvent(new NoticePublished(request.recipientId()));
         return new Published(id);
     }
 }
