@@ -21,7 +21,7 @@ import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -40,7 +40,7 @@ import java.util.UUID;
 @Setter
 @ToString
 @SQLDelete(sql = "UPDATE recurrence_rules SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@Where(clause = "deleted_at IS NULL")
+@SQLRestriction("deleted_at IS NULL")
 public class RecurrenceRule {
     @Id
     private UUID id;

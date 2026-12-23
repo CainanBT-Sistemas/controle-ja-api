@@ -8,7 +8,7 @@ import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -22,7 +22,7 @@ import static org.hamcrest.Matchers.is;
 
 class InternalNoticeControllerTest extends BaseTest {
     @Autowired JdbcTemplate jdbc;
-    @MockBean AccountActionEmailSender emailSender;
+    @MockitoBean AccountActionEmailSender emailSender;
 
     @Test
     void keepsAcknowledgmentsIndependentAndRestrictsPublicationAndPrivateNotices() {

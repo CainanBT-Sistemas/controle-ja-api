@@ -13,6 +13,9 @@ spring:
       idle-timeout: ${DB_IDLE_TIMEOUT_MS:30000}
       max-lifetime: ${DB_MAX_LIFETIME_MS:1800000}
 
+  jackson:
+    # Mantem o JSON que o app Mobile ja consome (ordem, nulos, datas).
+    use-jackson2-defaults: true
   jpa:
     hibernate:
       ddl-auto: none
@@ -120,7 +123,8 @@ server:
 
 management:
   endpoints:
-    enabled-by-default: false
+    access:
+      default: none
     web:
       base-path: /actuator
       discovery:
@@ -129,8 +133,10 @@ management:
         include: health
   endpoint:
     health:
-      enabled: true
+      access: read-only
       show-details: never
+      probes:
+        enabled: false
       status:
         http-mapping:
           down: 503

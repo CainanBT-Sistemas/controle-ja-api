@@ -18,7 +18,7 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +38,7 @@ import java.util.UUID;
 @Setter
 @ToString
 @SQLDelete(sql = "UPDATE category SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@Where(clause = "deleted_at IS NULL")
+@SQLRestriction("deleted_at IS NULL")
 public class Category {
     @Id
     private UUID id;

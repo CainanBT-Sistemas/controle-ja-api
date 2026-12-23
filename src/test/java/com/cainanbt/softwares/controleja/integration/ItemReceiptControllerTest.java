@@ -22,7 +22,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ItemReceiptControllerTest extends BaseTest {
-    @org.springframework.boot.test.mock.mockito.MockBean
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.cainanbt.softwares.controleja.services.AccountActionEmailSender emailSender;
     @Autowired JdbcTemplate jdbc;
     private String token;

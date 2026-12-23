@@ -1,7 +1,7 @@
 package com.cainanbt.softwares.controleja.dtos;
 
 import com.cainanbt.softwares.controleja.utils.StrictBigDecimalDeserializer;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
