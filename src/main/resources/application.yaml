@@ -72,6 +72,12 @@ app:
       issue: controle_ja_api
     closed-test:
       enabled: ${CLOSED_TEST_ENABLED:false}
+    login-limit:
+      max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+      ip-max-attempts: ${LOGIN_IP_MAX_ATTEMPTS:30}
+      window-minutes: ${LOGIN_WINDOW_MINUTES:15}
+      block-minutes: ${LOGIN_BLOCK_MINUTES:15}
+      max-block-minutes: ${LOGIN_MAX_BLOCK_MINUTES:60}
     account-action:
       pepper: ${ACCOUNT_ACTION_TOKEN_PEPPER:}
       expiry-minutes: ${ACCOUNT_ACTION_EXPIRY_MINUTES:15}
@@ -101,6 +107,8 @@ springdoc:
     path: /swagger-ui.html
 
 server:
+  # Atras de um proxy, use "native" para o limite de login enxergar o IP real do usuario.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
   address: 0.0.0.0
   port: ${PORT:${SERVER_PORT:8080}}
   tomcat:

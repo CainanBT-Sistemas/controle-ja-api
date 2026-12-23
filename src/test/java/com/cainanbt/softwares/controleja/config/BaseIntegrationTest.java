@@ -42,6 +42,7 @@ public abstract class BaseIntegrationTest {
         registry.add("app.config.account-action.cooldown-seconds", () -> "0");
         registry.add("app.config.account-action.ip-max-requests", () -> "1000");
         registry.add("app.config.account-action.email-enabled", () -> "true");
+        registry.add("app.config.login-limit.ip-max-attempts", () -> "1000");
         registry.add("app.config.account-action.sender", () -> "no-reply@controleja.test");
     }
 }

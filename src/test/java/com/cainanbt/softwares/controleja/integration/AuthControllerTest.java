@@ -174,4 +174,23 @@ public class AuthControllerTest extends BaseTest {
                 .when().post("/auth/auto-login")
                 .then().statusCode(400);
     }
+
+    @Test
+    @DisplayName("Deve bloquear com 429 depois de cinco senhas erradas")
+    void shouldBlockAfterRepeatedWrongPasswords() {
+        UserLoginDTO login = UserLoginDTO.builder()
+                .email("brute-" + java.util.UUID.randomUUID() + "@teste.com")
+                .password("senha_errada")
+                .build();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            given().contentType(ContentType.JSON).body(login)
+                    .when().post("/auth")
+                    .then().statusCode(400);
+        }
+        given().contentType(ContentType.JSON).body(login)
+                .when().post("/auth")
+                .then().statusCode(429)
+                .body("message", is("Muitas tentativas. Aguarde alguns minutos e tente novamente."));
+    }
 }
