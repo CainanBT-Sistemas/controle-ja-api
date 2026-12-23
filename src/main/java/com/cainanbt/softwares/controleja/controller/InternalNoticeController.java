@@ -96,7 +96,8 @@ public class InternalNoticeController {
         if (inserted == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Destinatário não encontrado.");
         }
-        events.publishEvent(new NoticePublished(request.recipientId()));
+        boolean essential = request.type() == Type.ACCOUNT || request.type() == Type.LEGAL;
+        events.publishEvent(new NoticePublished(request.recipientId(), essential));
         return new Published(id);
     }
 }

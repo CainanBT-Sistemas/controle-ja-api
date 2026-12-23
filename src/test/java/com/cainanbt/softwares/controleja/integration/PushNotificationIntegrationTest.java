@@ -161,6 +161,29 @@ class PushNotificationIntegrationTest extends BaseTest {
     }
 
     @Test
+    void accountAndLegalNoticesIgnoreThePromotionSwitchAndTheDailyQuota() {
+        var operator = account(true);
+        var muted = account(false);
+        register(muted, "muted");
+        preferences(muted, false, true);
+
+        publish(operator, muted.id(), "ACCOUNT");
+        publish(operator, muted.id(), "LEGAL");
+        publish(operator, null, "LEGAL");
+        assertEquals(3, drained().size());
+
+        sender.sent.clear();
+        preferences(muted, true, true);
+        publish(operator, muted.id(), "ACCOUNT");
+        publish(operator, muted.id(), "PROMOTION");
+        assertEquals(2, drained().size());
+
+        sender.sent.clear();
+        publish(operator, muted.id(), "PROMOTION");
+        assertEquals(List.of(), drained());
+    }
+
+    @Test
     void directedNoticeReachesOnlyTheRecipient() {
         var operator = account(true);
         var reader = account(false);
@@ -255,7 +278,11 @@ class PushNotificationIntegrationTest extends BaseTest {
     }
 
     private void publish(Account operator, String recipientId) {
-        var body = new java.util.HashMap<String, Object>(Map.of("title", "Oferta", "body", "Texto", "type", "PROMOTION"));
+        publish(operator, recipientId, "PROMOTION");
+    }
+
+    private void publish(Account operator, String recipientId, String type) {
+        var body = new java.util.HashMap<String, Object>(Map.of("title", "Oferta", "body", "Texto", "type", type));
         if (recipientId != null) {
             body.put("recipientId", recipientId);
         }

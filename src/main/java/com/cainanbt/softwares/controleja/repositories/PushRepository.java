@@ -77,6 +77,15 @@ public class PushRepository {
                 """, String.class, day, recipientId, recipientId);
     }
 
+    /** Avisos de conta e legais: todo aparelho do destinatario, sem consumir a cota diaria. */
+    public List<String> essentialNoticeTokens(UUID recipientId) {
+        return jdbc.queryForList("""
+                SELECT t.token FROM push_tokens t
+                  JOIN users u ON u.id = t.user_id AND u.deleted_at IS NULL
+                 WHERE cast(? AS uuid) IS NULL OR u.id = cast(? AS uuid)
+                """, String.class, recipientId, recipientId);
+    }
+
     public List<String> supportReplyTokens(UUID userId) {
         return jdbc.queryForList("""
                 SELECT t.token FROM push_tokens t

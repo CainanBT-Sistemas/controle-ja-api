@@ -30,8 +30,9 @@ public class PushNotifier {
 
     @TransactionalEventListener
     public void onNoticePublished(NoticePublished event) {
-        dispatch(PushKind.NOTICE,
-                () -> repository.claimNoticeTokens(event.recipientId(), LocalDate.now(DateUtils.zoneId)));
+        dispatch(PushKind.NOTICE, () -> event.essential()
+                ? repository.essentialNoticeTokens(event.recipientId())
+                : repository.claimNoticeTokens(event.recipientId(), LocalDate.now(DateUtils.zoneId)));
     }
 
     @TransactionalEventListener
