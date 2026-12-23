@@ -140,15 +140,19 @@ public class AuthControllerTest extends BaseTest {
     @Test
     @DisplayName("Deve retornar entitlement Tester quando email estiver na allowlist interna")
     void shouldReturnTesterEntitlementsWhenEmailIsAllowed() {
+        // E-mail proprio: o banco e compartilhado entre os contextos de teste e outra classe usa o TESTER_EMAIL.
+        String email = "auth-tester-" + java.util.UUID.randomUUID() + "@controleja.local";
+        testerRepository.saveAndFlush(TestUserFixtures.activeTester(email));
+
         InsertUpdateUserDTO user = new InsertUpdateUserDTO();
         user.setUsername("tester_user");
-        user.setEmail(TestUserFixtures.TESTER_EMAIL);
+        user.setEmail(email);
         user.setPassword("123456");
         given().contentType(ContentType.JSON).body(user).post("/users/register").then().statusCode(200);
         verifyEmail(user.getEmail());
 
         UserLoginDTO login = UserLoginDTO.builder()
-                .email(TestUserFixtures.TESTER_EMAIL)
+                .email(email)
                 .password("123456")
                 .build();
 
