@@ -62,6 +62,8 @@ public class CreditCard {
     @ColumnDefault("false")
     @Column(name = "plan_restricted", nullable = false)
     private Boolean planRestricted = false;
+    @Column(name = "sort_order")
+    private Integer sortOrder;
     @Column(nullable = false)
     private Long createdAt;
     @Column(nullable = true)

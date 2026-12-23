@@ -14,7 +14,7 @@ import java.util.UUID;
 public interface GoalRepository extends JpaRepository<Goal, UUID> {
 
     @Query("SELECT g FROM Goal g LEFT JOIN FETCH g.category LEFT JOIN FETCH g.account "
-            + "WHERE g.userId = :userId ORDER BY g.createdAt, g.id")
+            + "WHERE g.userId = :userId ORDER BY g.sortOrder ASC NULLS LAST, g.createdAt, g.id")
     List<Goal> findAllByUser(@Param("userId") UUID userId);
 
     Optional<Goal> findByIdAndUserId(UUID id, UUID userId);

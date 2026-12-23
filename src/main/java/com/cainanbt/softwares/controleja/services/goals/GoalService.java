@@ -183,7 +183,7 @@ public class GoalService {
                 target, current, GoalCalculator.percent(current, target),
                 GoalCalculator.status(goal.getType(), current, target), goal.getTargetDate(),
                 savings ? GoalCalculator.monthlyNeeded(current, target, goal.getTargetDate(), today) : null,
-                goal.isEmergencyReserve());
+                goal.isEmergencyReserve(), goal.getSortOrder());
     }
 
     private static GoalSettingsResponseDTO toResponse(GoalSettings settings) {

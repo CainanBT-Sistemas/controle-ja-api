@@ -1,5 +1,8 @@
 package com.cainanbt.softwares.controleja.controller;
 
+import org.springframework.http.ResponseEntity;
+import com.cainanbt.softwares.controleja.services.ItemOrderService;
+import com.cainanbt.softwares.controleja.dtos.ItemOrderDTO;
 import com.cainanbt.softwares.controleja.dtos.goals.GoalDTO;
 import com.cainanbt.softwares.controleja.dtos.goals.GoalResponseDTO;
 import com.cainanbt.softwares.controleja.dtos.goals.GoalSettingsDTO;
@@ -18,6 +21,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GoalController {
     private final GoalService service;
+    private final ItemOrderService itemOrderService;
 
     @GetMapping
     public List<GoalResponseDTO> list(@RequestParam(required = false) String month) {
@@ -27,6 +31,12 @@ public class GoalController {
     @PostMapping
     public GoalResponseDTO create(@Valid @RequestBody GoalDTO dto) {
         return service.create(dto);
+    }
+
+    @PutMapping("/order")
+    public ResponseEntity<Void> order(@RequestBody @Valid ItemOrderDTO dto) {
+        itemOrderService.orderGoals(dto.ids());
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{id}")

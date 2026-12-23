@@ -53,6 +53,8 @@ public class Goal {
     private LocalDate targetDate;
     @Column(name = "emergency_reserve", nullable = false)
     private boolean emergencyReserve;
+    @Column(name = "sort_order")
+    private Integer sortOrder;
     @Column(name = "created_at", nullable = false)
     private Long createdAt;
     @Column(name = "updated_at")

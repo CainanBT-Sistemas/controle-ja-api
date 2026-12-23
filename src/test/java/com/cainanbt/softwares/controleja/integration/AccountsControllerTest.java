@@ -1,5 +1,9 @@
 package com.cainanbt.softwares.controleja.integration;
 
+import static org.hamcrest.Matchers.contains;
+import java.util.Map;
+import java.util.List;
+import io.restassured.response.ValidatableResponse;
 import com.cainanbt.softwares.controleja.config.BaseTest;
 import com.cainanbt.softwares.controleja.dtos.AccountDTO;
 import com.cainanbt.softwares.controleja.dtos.CategoryDTO;
@@ -259,6 +263,62 @@ public class AccountsControllerTest extends BaseTest {
                 .then().statusCode(200)
                 .body("[0].id", is(big))
                 .body("findAll { it.isMain }", hasSize(1));
+    }
+
+    @Test
+    @DisplayName("Usuário escolhe a ordem de contas, cartões e metas; a principal continua primeiro")
+    void shouldKeepUserChosenOrder() {
+        String main = createBank("Do dia a dia", "50.00", true);
+        String big = createBank("Grande", "900.00", false);
+        String wallet = given().header("Authorization", "Bearer " + token)
+                .when().get("/accounts").then().statusCode(200)
+                .extract().path("find { it.id != '" + main + "' && it.id != '" + big + "' }.id");
+
+        order("/accounts/order", List.of(wallet, big)).statusCode(204);
+        given().header("Authorization", "Bearer " + token)
+                .when().get("/accounts")
+                .then().statusCode(200)
+                .body("id", contains(main, wallet, big));
+
+        String first = createCard("Primeiro");
+        String second = createCard("Segundo");
+        order("/cards/order", List.of(second, first)).statusCode(204);
+        given().header("Authorization", "Bearer " + token)
+                .when().get("/cards").then().statusCode(200)
+                .body("id", contains(second, first));
+
+        String older = createGoal("Mercado");
+        String newer = createGoal("Lazer");
+        order("/goals/order", List.of(newer, older)).statusCode(204);
+        given().header("Authorization", "Bearer " + token)
+                .when().get("/goals").then().statusCode(200)
+                .body("id", contains(newer, older))
+                .body("sortOrder", contains(0, 1));
+
+        order("/cards/order", List.of(second, UUID.randomUUID().toString())).statusCode(400);
+        order("/cards/order", List.of(second, second)).statusCode(400);
+        order("/goals/order", List.of()).statusCode(400);
+    }
+
+    private ValidatableResponse order(String path, List<String> ids) {
+        return given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(Map.of("ids", ids))
+                .when().put(path).then();
+    }
+
+    private String createCard(String name) {
+        return given().header("Authorization", "Bearer " + token).contentType(ContentType.JSON)
+                .body(Map.of("name", name, "totalLimit", 100, "closeDay", 10, "bestDay", 11))
+                .when().post("/cards").then().statusCode(200).extract().path("id");
+    }
+
+    private String createGoal(String name) {
+        String category = given().header("Authorization", "Bearer " + token).contentType(ContentType.JSON)
+                .body(Map.of("name", name, "categoryType", "DESPESA"))
+                .when().post("/categories").then().statusCode(200).extract().path("id");
+        return given().header("Authorization", "Bearer " + token).contentType(ContentType.JSON)
+                .body(Map.of("type", "SPENDING_LIMIT", "categoryId", category, "targetAmount", 1000))
+                .when().post("/goals").then().statusCode(200).extract().path("id");
     }
 
     private String createBank(String name, String balance, boolean main) {

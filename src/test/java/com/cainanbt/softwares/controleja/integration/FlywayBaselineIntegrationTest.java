@@ -286,13 +286,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("22", current.getVersion().getVersion());
+        assertEquals("23", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                22,
+                23,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23') AND success = true",
                         Integer.class
                 )
         );
@@ -558,7 +558,7 @@ class FlywayBaselineIntegrationTest {
                 "expires_at", "verified_at", "auto_renew", "linked_fingerprint", "superseded", "created_at"
         ));
         columns.put("goals", Set.of("id", "user_id", "type", "category_id", "account_id", "name", "target_amount",
-                "target_date", "emergency_reserve", "created_at", "updated_at"));
+                "target_date", "emergency_reserve", "sort_order", "created_at", "updated_at"));
         columns.put("goal_settings", Set.of("user_id", "net_salary", "alerts_enabled"));
         columns.put("goal_alerts", Set.of("goal_id", "month", "threshold"));
         columns.put("plus_trials", Set.of("user_id", "started_at", "expires_at", "extended_at"));
@@ -613,6 +613,7 @@ class FlywayBaselineIntegrationTest {
                 "enabled",
                 "initial_balance",
                 "is_main",
+                "sort_order",
                 "is_default",
                 "plan_restricted",
                 "created_at",
@@ -647,6 +648,7 @@ class FlywayBaselineIntegrationTest {
                 "best_day",
                 "close_day",
                 "current_limit",
+                "sort_order",
                 "enabled",
                 "plan_restricted",
                 "total_limit",

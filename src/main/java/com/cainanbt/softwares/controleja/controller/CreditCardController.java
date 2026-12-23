@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.controller;
 
+import com.cainanbt.softwares.controleja.services.ItemOrderService;
+import com.cainanbt.softwares.controleja.dtos.ItemOrderDTO;
 import com.cainanbt.softwares.controleja.dtos.CreditCardDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.CreditCardResponseDTO;
 import com.cainanbt.softwares.controleja.services.CreditCardService;
@@ -26,6 +28,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CreditCardController {
     private final CreditCardService creditCardService;
+    private final ItemOrderService itemOrderService;
 
     /**
      * Cria um cartão de crédito e a conta espelho usada nas faturas.
@@ -49,6 +52,12 @@ public class CreditCardController {
     @GetMapping("/{id}")
     public ResponseEntity<CreditCardResponseDTO> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(CreditCardResponseDTO.toDTO(creditCardService.findMyCardById(id)));
+    }
+
+    @PutMapping("/order")
+    public ResponseEntity<Void> order(@RequestBody @Valid ItemOrderDTO dto) {
+        itemOrderService.orderCards(dto.ids());
+        return ResponseEntity.noContent().build();
     }
 
     /**
