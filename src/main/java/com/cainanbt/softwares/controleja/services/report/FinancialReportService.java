@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.services.report;
 
+import com.cainanbt.softwares.controleja.exceptions.models.ForbiddenException;
+import com.cainanbt.softwares.controleja.services.EntitlementService;
 import com.cainanbt.softwares.controleja.dtos.dashboard.ForecastDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.MonthlyOverviewDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.PurchaseSimulationDTO;
@@ -53,6 +55,7 @@ public class FinancialReportService {
     private final CreditCardService creditCardService;
     private final InvoiceDateService invoiceDateService;
     private final TransactionHelper transactionHelper;
+    private final EntitlementService entitlementService;
 
     private record CategoryKey(UUID id, String name, String color) {
     }
@@ -140,6 +143,7 @@ public class FinancialReportService {
     }
 
     public PurchaseSimulationDTO simulatePurchase(BigDecimal amount, int installments, UUID creditCardId) {
+        requirePlus();
         validatePurchase(amount, installments);
         UUID userId = currentUserId();
         LocalDate today = today();
@@ -247,6 +251,12 @@ public class FinancialReportService {
 
     private static long endOf(LocalDate date) {
         return DateUtils.localDateToEpoch(date.plusDays(1)) - 1;
+    }
+
+    private void requirePlus() {
+        if (!entitlementService.resolvePlan(SecurityContextUtils.getCurrentUser()).isPlusEquivalent()) {
+            throw new ForbiddenException("Recurso do Plus", "O \"Posso comprar?\" faz parte do plano Plus.");
+        }
     }
 
     private static UUID currentUserId() {

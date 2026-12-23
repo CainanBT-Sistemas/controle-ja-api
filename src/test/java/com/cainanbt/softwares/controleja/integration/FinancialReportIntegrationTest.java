@@ -45,12 +45,25 @@ class FinancialReportIntegrationTest extends BaseTest {
         given().contentType(ContentType.JSON)
                 .body(Map.of("username", "Report User", "email", email, "password", "123456")).post("/users/register");
         verifyEmail(email);
+        plan(email, "PLUS");
         String token = given().contentType(ContentType.JSON).body(Map.of("email", email, "password", "123456"))
                 .post("/auth").then().extract().path("tokens.accessToken");
         String wallet = post(token, "/accounts", Map.of("name", "Carteira", "type", "WALLET", "initialBalance", balance))
                 .extract().path("id");
         String food = post(token, "/categories", Map.of("name", "Comida", "categoryType", "DESPESA")).extract().path("id");
         return new Session(token, email, wallet, food);
+    }
+
+    private void plan(String email, String plan) {
+        jdbc.update("update users set plan = ? where email = ?", plan, email);
+    }
+
+    @Test
+    void simulationIsOnlyForPlus() {
+        plan(me.email(), "FREE");
+        get(me, "/dashboard/purchase-simulation?amount=100.00").statusCode(403)
+                .body("title", is("Recurso do Plus"));
+        get(me, "/dashboard/forecast").statusCode(200);
     }
 
     private static ValidatableResponse post(String token, String path, Object body) {
