@@ -128,7 +128,7 @@ public class CreditCardExpenseProcessor implements TransactionProcessor {
     /**
      * Divide o valor total sem perder centavos, deixando a diferença na primeira parcela.
      */
-    private List<BigDecimal> splitAmount(BigDecimal amount, int installments) {
+    public static List<BigDecimal> splitAmount(BigDecimal amount, int installments) {
         BigDecimal baseAmount = amount.divide(BigDecimal.valueOf(installments), 2, RoundingMode.DOWN);
         BigDecimal difference = amount.subtract(baseAmount.multiply(BigDecimal.valueOf(installments)));
 

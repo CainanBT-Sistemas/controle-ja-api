@@ -30,7 +30,7 @@ public class RecurrenceWorkerService {
     )
     public void processProjections() {
         List<RecurrenceRule> activeRules = recurrenceRuleService.findAllActiveRules();
-        LocalDate projectionLimit = LocalDate.now(DateUtils.zoneId).plusYears(1);
+        LocalDate projectionLimit = DateUtils.recurrenceProjectionLimit();
 
         for (RecurrenceRule rule : activeRules) {
             try {

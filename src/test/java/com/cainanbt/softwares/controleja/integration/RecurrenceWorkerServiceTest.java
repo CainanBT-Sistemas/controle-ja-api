@@ -25,6 +25,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -77,7 +79,11 @@ public class RecurrenceWorkerServiceTest extends BaseTest {
         List<Transactions> firstRunTx = transactionRepository.findByUserIdOrderByDateDesc(userId);
         int generatedCount = firstRunTx.size();
 
-        assertTrue(generatedCount >= 12, "Deveria ter gerado as projeções de 1 ano");
+        assertEquals(14, generatedCount, "Deveria projetar do mês atual até o mês +13");
+        LocalDate today = LocalDate.now(DateUtils.zoneId);
+        assertEquals(YearMonth.from(today).plusMonths(13),
+                YearMonth.from(DateUtils.epochToLocalDate(firstRunTx.get(0).getDate())));
+        assertEquals(14, firstRunTx.stream().map(tx -> YearMonth.from(DateUtils.epochToLocalDate(tx.getDate()))).distinct().count());
 
         // Segunda execução do Worker (Rodou de novo por engano ou bug no agendador)
         workerService.processProjections();

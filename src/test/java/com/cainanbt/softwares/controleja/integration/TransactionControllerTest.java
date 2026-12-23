@@ -1897,9 +1897,9 @@ public class TransactionControllerTest extends BaseTest {
                 ORDER BY i.year, i.month
                 """, cardAccount);
 
-        // compra + 12 projecoes mensais (limite de 1 ano), uma por fatura
-        assertEquals(13, items.size());
-        assertEquals(13, items.stream().map(item -> item.get("invoice_id")).distinct().count());
+        // compra + 13 projecoes mensais (ate o fim do mes +13), uma por fatura
+        assertEquals(14, items.size());
+        assertEquals(14, items.stream().map(item -> item.get("invoice_id")).distinct().count());
         for (Map<String, Object> item : items) {
             assertEquals("Assinatura", item.get("name"));
             assertEquals(true, item.get("fixed"));

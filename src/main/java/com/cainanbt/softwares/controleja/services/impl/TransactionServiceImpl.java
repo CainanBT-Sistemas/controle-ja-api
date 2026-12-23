@@ -156,7 +156,7 @@ public class TransactionServiceImpl implements TransactionService {
         // CORREÇÃO: Roda na mesma thread. É tão rápido (5ms) que não vai travar o celular.
         // Como roda dentro da mesma transação, o banco enxerga a regra que acabou de ser criada!
         if (savedTransaction.getRecurrenceRule() != null && Boolean.TRUE.equals(dto.getIsFixed())) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(savedTransaction.getRecurrenceRule(), limiteProjecao);
         }
 
@@ -2191,11 +2191,11 @@ public class TransactionServiceImpl implements TransactionService {
 
         // 2. AGORA SIM GERA AS PROJEÇÕES (O banco já consegue enxergar a transação do passo 1)
         if (transformToFixed) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(transaction.getRecurrenceRule(), limiteProjecao);
         }
         if (shouldGenerateProjectionsForUpdatedRule && transaction.getRecurrenceRule() != null) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(transaction.getRecurrenceRule(), limiteProjecao);
         }
 
