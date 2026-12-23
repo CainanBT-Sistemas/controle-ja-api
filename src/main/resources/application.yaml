@@ -82,6 +82,9 @@ app:
       reactivation-days: ${ACCOUNT_REACTIVATION_DAYS:60}
       email-enabled: ${ACCOUNT_ACTION_EMAIL_ENABLED:false}
       sender: ${ACCOUNT_ACTION_EMAIL_SENDER:}
+    recurrence:
+      cron: ${RECURRENCE_CRON:0 15 3 * * *}
+      zone: ${RECURRENCE_ZONE:America/Sao_Paulo}
     data-retention:
       enabled: ${DATA_RETENTION_ENABLED:false}
       dry-run: ${DATA_RETENTION_DRY_RUN:true}

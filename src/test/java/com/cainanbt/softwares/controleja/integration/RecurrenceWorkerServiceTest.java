@@ -22,12 +22,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class RecurrenceWorkerServiceTest extends BaseTest {
@@ -84,5 +86,30 @@ public class RecurrenceWorkerServiceTest extends BaseTest {
 
         // A proteção Idempotente garante que nada foi duplicado!
         assertEquals(generatedCount, secondRunTx.size(), "O motor não é idempotente! Ele duplicou as transações ao rodar de novo.");
+    }
+
+    @Test
+    @DisplayName("Nao recria a ultima ocorrencia que o usuario excluiu")
+    void shouldNotRecreateDeletedLastOccurrence() {
+        workerService.processProjections();
+        List<Transactions> generated = transactionRepository.findByUserIdOrderByDateDesc(userId);
+        Transactions last = generated.get(0);
+        transactionRepository.delete(last);
+
+        workerService.processProjections();
+
+        List<Transactions> after = transactionRepository.findByUserIdOrderByDateDesc(userId);
+        assertEquals(generated.size() - 1, after.size());
+        assertTrue(after.stream().noneMatch(tx -> tx.getDate().equals(last.getDate())));
+    }
+
+    @Test
+    @DisplayName("O motor de recorrencia e disparado por agendamento")
+    void shouldBeScheduled() throws NoSuchMethodException {
+        Scheduled scheduled = RecurrenceWorkerService.class
+                .getMethod("processProjections")
+                .getAnnotation(Scheduled.class);
+
+        assertNotNull(scheduled, "processProjections precisa de @Scheduled");
     }
 }

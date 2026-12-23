@@ -91,7 +91,8 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
             "ORDER BY t.date DESC, t.createdAt DESC")
     List<Transactions> findTransactionsByMonth(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
-    @Query("SELECT MAX(t.date) FROM Transactions t WHERE t.recurrenceRule.id = :ruleId AND t.deletedAt IS NULL")
+    // Nativa de proposito: conta tambem as excluidas, para o motor nao recriar o que o usuario apagou.
+    @Query(value = "SELECT MAX(date) FROM transactions WHERE recurrence_rule_id = :ruleId", nativeQuery = true)
     Long findMaxDateByRuleId(@Param("ruleId") UUID ruleId);
 
     @Query(value = "SELECT MAX(date) FROM transactions WHERE recurrence_rule_id = :ruleId", nativeQuery = true)
