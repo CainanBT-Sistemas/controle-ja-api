@@ -2,6 +2,7 @@ package com.cainanbt.softwares.controleja.controller;
 
 import org.springframework.http.ResponseEntity;
 import com.cainanbt.softwares.controleja.services.ItemOrderService;
+import com.cainanbt.softwares.controleja.services.salary.SalaryService;
 import com.cainanbt.softwares.controleja.dtos.ItemOrderDTO;
 import com.cainanbt.softwares.controleja.dtos.goals.GoalDTO;
 import com.cainanbt.softwares.controleja.dtos.goals.GoalResponseDTO;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class GoalController {
     private final GoalService service;
     private final ItemOrderService itemOrderService;
+    private final SalaryService salaryService;
 
     @GetMapping
     public List<GoalResponseDTO> list(@RequestParam(required = false) String month) {
@@ -63,6 +65,7 @@ public class GoalController {
     @DeleteMapping("/settings/salary")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeSalary() {
-        service.removeSalary();
+        // Apaga tambem o cadastro, os descontos e o historico.
+        salaryService.delete();
     }
 }

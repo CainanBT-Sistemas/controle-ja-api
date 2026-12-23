@@ -102,11 +102,6 @@ public class GoalService {
         return toResponse(settingsRepository.save(settings));
     }
 
-    @Transactional
-    public void removeSalary() {
-        settingsRepository.findById(currentUserId()).ifPresent(settings -> settings.setNetSalary(null));
-    }
-
     private GoalResponseDTO save(Goal goal, GoalDTO dto) {
         List<Goal> others = repository.findAllByUser(goal.getUserId()).stream()
                 .filter(other -> !other.getId().equals(goal.getId()))
