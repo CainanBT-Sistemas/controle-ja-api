@@ -16,7 +16,6 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -34,7 +33,8 @@ import java.util.UUID;
 @Setter
 @ToString
 @SQLDelete(sql = "UPDATE vehicles SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@SQLRestriction("deleted_at IS NULL")
+// Sem @SQLRestriction: quem referencia um registro excluído precisa continuar carregando-o.
+// Consultas de registros ativos filtram deletedAt explicitamente.
 public class Vehicle {
     @Id
     private UUID id;

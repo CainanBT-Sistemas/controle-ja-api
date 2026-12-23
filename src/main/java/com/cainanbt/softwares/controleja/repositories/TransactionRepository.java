@@ -20,7 +20,7 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
     @Query("SELECT t FROM Transactions t WHERE t.user.id = :userId " +
             "AND t.account.type != com.cainanbt.softwares.controleja.enums.AccountType.CREDIT_CARD " +
             "AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
-            "ORDER BY t.date DESC, t.createdAt DESC")
+            "ORDER BY t.date DESC, t.createdAt DESC, t.id DESC")
     List<Transactions> findCashFlowTransactionsByMonth(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     @Query("""
@@ -88,7 +88,7 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
 
     @Query("SELECT t FROM Transactions t WHERE t.user.id = :userId " +
             "AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
-            "ORDER BY t.date DESC, t.createdAt DESC")
+            "ORDER BY t.date DESC, t.createdAt DESC, t.id DESC")
     List<Transactions> findTransactionsByMonth(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     // Nativa de proposito: conta tambem as excluidas, para o motor nao recriar o que o usuario apagou.

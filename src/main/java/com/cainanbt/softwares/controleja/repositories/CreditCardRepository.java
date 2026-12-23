@@ -25,12 +25,14 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, UUID> {
     /**
      * Lista cartões ativos do usuário autenticado.
      */
-    @Query("SELECT c FROM CreditCard c WHERE c.user.id = :userId AND c.deletedAt IS NULL")
+    @Query("SELECT c FROM CreditCard c WHERE c.user.id = :userId AND c.deletedAt IS NULL "
+            + "ORDER BY c.createdAt ASC, c.id ASC")
     List<CreditCard> findByUserId(UUID userId);
 
     /**
      * Localiza o cartão pela conta espelho usada em transações de fatura.
      */
+    @Query("SELECT c FROM CreditCard c WHERE c.accounts.id = :accountId AND c.deletedAt IS NULL")
     Optional<CreditCard> findByAccountsId(UUID accountId);
 
     /**

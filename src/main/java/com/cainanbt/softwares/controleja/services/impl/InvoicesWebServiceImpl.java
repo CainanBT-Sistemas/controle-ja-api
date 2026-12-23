@@ -230,7 +230,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .thenComparing(
                         InstallmentPlan::getDate,
                         Comparator.nullsLast(Comparator.reverseOrder())
-                );
+                )
+                .thenComparing(InstallmentPlan::getId, Comparator.nullsLast(Comparator.naturalOrder()));
     }
 
     /**
@@ -544,7 +545,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                                     .toList())
                             .build();
                 })
-                .sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
+                .sorted(Comparator.comparing(AdvanceablePurchaseDTO::getName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(AdvanceablePurchaseDTO::getPurchaseId))
                 .collect(Collectors.toList());
 
         return result;

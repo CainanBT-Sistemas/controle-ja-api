@@ -2617,6 +2617,9 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional
     public void generateProjectionsForRule(RecurrenceRule rule, LocalDate limitDate) {
+        if (referencesDeletedData(rule)) {
+            return;
+        }
         entitlementGuard.reconcileForMutation(rule.getUser());
         if (rule.getType() == TransactionType.TRANSFERENCIA) {
             rule.setCategory(categoryService.findTransferCategory(rule.getUser()));
@@ -2890,6 +2893,13 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     private record TransferPair(Transactions out, Transactions in) {
+    }
+
+    /** Regra que aponta para cadastro excluído não gera novos lançamentos. */
+    private boolean referencesDeletedData(RecurrenceRule rule) {
+        return rule.getAccount().getDeletedAt() != null
+                || (rule.getTargetAccount() != null && rule.getTargetAccount().getDeletedAt() != null)
+                || (rule.getType() != TransactionType.TRANSFERENCIA && rule.getCategory().getDeletedAt() != null);
     }
 
     private void createProjectedCreditCardExpense(RecurrenceRule rule, long epochNextDate) {

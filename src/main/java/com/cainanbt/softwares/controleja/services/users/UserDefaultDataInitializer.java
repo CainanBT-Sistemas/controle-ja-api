@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.services.users;
 
+import java.util.concurrent.atomic.AtomicLong;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Category;
 import com.cainanbt.softwares.controleja.entities.Users;
@@ -30,7 +31,7 @@ public class UserDefaultDataInitializer {
     public void initialize(Users user) {
         long now = DateUtils.getEpochNow();
         createDefaultWallet(user, now);
-        createDefaultCategories(user, now);
+        createDefaultCategories(user, new AtomicLong(now));
     }
 
     /**
@@ -59,7 +60,7 @@ public class UserDefaultDataInitializer {
     /**
      * Cria as categorias padrao, incluindo a arvore veicular obrigatoria.
      */
-    private void createDefaultCategories(Users user, long now) {
+    private void createDefaultCategories(Users user, AtomicLong now) {
         createExpenseGroup(user, "Alimentação", "restaurant", "#FFCA28", now,
                 "Restaurantes", "local_dining",
                 "Delivery", "delivery_dining",
@@ -149,21 +150,21 @@ public class UserDefaultDataInitializer {
     /**
      * Cria uma categoria de despesa e suas subcategorias, informadas em pares nome/icone.
      */
-    private void createExpenseGroup(Users user, String name, String icon, String color, long now, String... children) {
+    private void createExpenseGroup(Users user, String name, String icon, String color, AtomicLong now, String... children) {
         Category parent = createDefaultCategory(user, name, TransactionType.DESPESA.name(), icon, color, now, null);
         for (int i = 0; i < children.length; i += 2) {
             createDefaultCategory(user, children[i], TransactionType.DESPESA.name(), children[i + 1], color, now, parent);
         }
     }
 
-    private void createIncomeCategory(Users user, String name, String icon, String color, long now) {
+    private void createIncomeCategory(Users user, String name, String icon, String color, AtomicLong now) {
         createDefaultCategory(user, name, TransactionType.RECEITA.name(), icon, color, now, null);
     }
 
     /**
      * Persiste uma categoria padrao mantendo o relacionamento com a categoria pai quando existir.
      */
-    private Category createDefaultCategory(Users user, String name, String type, String icon, String color, long now, Category parentCategory) {
+    private Category createDefaultCategory(Users user, String name, String type, String icon, String color, AtomicLong now, Category parentCategory) {
         return categoryService.save(Category.builder()
                 .id(ID.generate())
                 .name(name)
@@ -174,7 +175,8 @@ public class UserDefaultDataInitializer {
                 .icon(icon)
                 .color(color)
                 .user(user)
-                .createdAt(now)
+                // 1 ms por item preserva a ordem de criação na listagem.
+                .createdAt(now.getAndIncrement())
                 .subCategory(parentCategory)
                 .build());
     }

@@ -38,7 +38,8 @@ import java.util.UUID;
 @Setter
 @ToString
 @SQLDelete(sql = "UPDATE category SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@SQLRestriction("deleted_at IS NULL")
+// Sem @SQLRestriction: quem referencia um registro excluído precisa continuar carregando-o.
+// Consultas de registros ativos filtram deletedAt explicitamente.
 public class Category {
     @Id
     private UUID id;
@@ -74,6 +75,7 @@ public class Category {
     private Users user;
     @Builder.Default
     @OneToMany(mappedBy = "subCategory", cascade = CascadeType.ALL, orphanRemoval = true)
+    @SQLRestriction("deleted_at IS NULL")
     private List<Category> subCategories = new ArrayList<>();
     @ManyToOne
     @JoinColumn(name = "sub_category_id")
