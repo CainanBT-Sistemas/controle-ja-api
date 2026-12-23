@@ -30,6 +30,10 @@ public final class SecurityErrorResponseWriter {
         write(request, response, HttpStatus.FORBIDDEN, "Forbidden", "Acesso negado.");
     }
 
+    public static void writePayloadTooLarge(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        write(request, response, HttpStatus.CONTENT_TOO_LARGE, "Payload Too Large", "Requisição muito grande.");
+    }
+
     public static void writeClosedTestForbidden(HttpServletRequest request, HttpServletResponse response) throws IOException {
         write(
                 request,

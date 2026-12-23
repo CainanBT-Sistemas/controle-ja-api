@@ -67,7 +67,8 @@ public class SupportImageSanitizer {
         Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName(format);
         ImageReader reader = readers.next();
         try (ImageInputStream stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(input))) {
-            reader.setInput(stream);
+            // Ignora metadados: um texto compactado no PNG nunca e descompactado (estouro de memoria).
+            reader.setInput(stream, true, true);
             // Le so o cabecalho antes de alocar os pixels (imagem pequena que descompacta gigante).
             if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) {
                 throw invalid("A resolução da imagem é grande demais.");

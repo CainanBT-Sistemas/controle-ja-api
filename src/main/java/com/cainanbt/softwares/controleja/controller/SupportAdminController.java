@@ -4,16 +4,19 @@ import com.cainanbt.softwares.controleja.dtos.support.AdminSupportTicketDTO;
 import com.cainanbt.softwares.controleja.dtos.support.SupportTicketPageDTO;
 import com.cainanbt.softwares.controleja.enums.SupportTicketStatus;
 import com.cainanbt.softwares.controleja.services.support.SupportTicketService;
+import com.cainanbt.softwares.controleja.utils.SecurityContextUtils;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
 /** Uso do painel do site; restrito a ROLE_ADMIN no SecurityConfig. */
+@Slf4j
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(SupportAdminController.PATH)
@@ -38,16 +41,23 @@ public class SupportAdminController {
 
     @GetMapping("/{id}")
     public AdminSupportTicketDTO find(@PathVariable UUID id) {
-        return service.find(id);
+        return audited("find", id, service.find(id));
     }
 
     @PutMapping("/{id}/response")
     public AdminSupportTicketDTO answer(@PathVariable UUID id, @Valid @RequestBody Answer request) {
-        return service.answer(id, request.response());
+        return audited("answer", id, service.answer(id, request.response()));
     }
 
     @PutMapping("/{id}/status")
     public AdminSupportTicketDTO changeStatus(@PathVariable UUID id, @Valid @RequestBody StatusChange request) {
-        return service.changeStatus(id, request.status());
+        return audited("change_status", id, service.changeStatus(id, request.status()));
+    }
+
+    /** Trilha de auditoria: so ids e acao, nunca o conteudo do chamado nem e-mail. */
+    private static AdminSupportTicketDTO audited(String action, UUID ticketId, AdminSupportTicketDTO result) {
+        log.info("support_admin_audit adminId={} action={} ticketId={}",
+                SecurityContextUtils.getCurrentUser().getId(), action, ticketId);
+        return result;
     }
 }

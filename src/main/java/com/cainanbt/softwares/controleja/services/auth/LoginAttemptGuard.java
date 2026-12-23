@@ -6,10 +6,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -28,7 +33,9 @@ public class LoginAttemptGuard {
     private final Duration block;
     private final Duration maxBlock;
     private final Supplier<Instant> clock;
-    private final Map<String, Attempts> entries = new ConcurrentHashMap<>();
+    private final int maxEntries;
+    /** Acessado so por metodos sincronizados, para o teto valer com pedidos simultaneos. */
+    private final Map<String, Attempts> entries = new HashMap<>();
 
     @Autowired
     public LoginAttemptGuard(
@@ -43,6 +50,12 @@ public class LoginAttemptGuard {
 
     LoginAttemptGuard(int accountLimit, int addressLimit, Duration window, Duration block, Duration maxBlock,
                       Supplier<Instant> clock) {
+        this(accountLimit, addressLimit, window, block, maxBlock, clock, MAX_ENTRIES);
+    }
+
+    LoginAttemptGuard(int accountLimit, int addressLimit, Duration window, Duration block, Duration maxBlock,
+                      Supplier<Instant> clock, int maxEntries) {
+        this.maxEntries = maxEntries;
         this.accountLimit = accountLimit;
         this.addressLimit = addressLimit;
         this.window = window;
@@ -52,55 +65,99 @@ public class LoginAttemptGuard {
     }
 
     /** Reserva uma tentativa antes de conferir a senha, para que pedidos simultaneos nao furem o limite. */
-    public void acquire(String email, String address) {
+    public synchronized void acquire(String email, String address) {
         Instant now = clock.get();
-        forgetOldEntries(now);
+        String addressKey = addressKey(address);
+        // Endereco bloqueado para aqui, sem criar chave de conta.
+        rejectIfBlocked(entries.get(addressKey), now);
         count(accountKey(email, address), accountLimit, now);
-        count("ip:" + address, addressLimit, now);
+        count(addressKey, addressLimit, now);
     }
 
     /** Senha correta: zera o par conta/endereco e devolve a tentativa do endereco. */
-    public void succeeded(String email, String address) {
+    public synchronized void succeeded(String email, String address) {
         entries.remove(accountKey(email, address));
-        entries.computeIfPresent("ip:" + address, (key, attempts) -> attempts.giveBack(addressLimit));
-    }
-
-    private String accountKey(String email, String address) {
-        return "conta:" + email.trim().toLowerCase(java.util.Locale.ROOT) + "|" + address;
-    }
-
-    private void count(String key, int limit, Instant now) {
-        entries.compute(key, (ignored, current) -> {
-            Attempts attempts = current == null ? new Attempts(0, now, 0, null, now) : current;
-            if (attempts.blockedUntil() != null && attempts.blockedUntil().isAfter(now)) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                        "Muitas tentativas. Aguarde alguns minutos e tente novamente.");
-            }
-            boolean restart = attempts.blockedUntil() != null || attempts.windowStart().plus(window).isBefore(now);
-            int failures = restart ? 1 : attempts.failures() + 1;
-            Instant windowStart = restart ? now : attempts.windowStart();
-            if (failures < limit) {
-                return new Attempts(failures, windowStart, attempts.strikes(), null, now);
-            }
-            Duration penalty = block.multipliedBy(1L << Math.min(attempts.strikes(), 10));
-            if (penalty.compareTo(maxBlock) > 0) {
-                penalty = maxBlock;
-            }
-            return new Attempts(failures, windowStart, attempts.strikes() + 1, now.plus(penalty), now);
+        entries.computeIfPresent(addressKey(address), (key, attempts) -> {
+            Attempts returned = attempts.giveBack(addressLimit);
+            return returned.failures() == 0 && returned.strikes() == 0 ? null : returned;
         });
     }
 
-    private void forgetOldEntries(Instant now) {
-        if (entries.size() < MAX_ENTRIES) {
-            return;
-        }
-        entries.values().removeIf(attempts -> attempts.touched().plus(FORGET_AFTER).isBefore(now));
-        if (entries.size() >= MAX_ENTRIES) {
-            entries.values().removeIf(attempts -> attempts.blockedUntil() == null);
+    synchronized int size() {
+        return entries.size();
+    }
+
+    private String accountKey(String email, String address) {
+        return hash("conta:" + email.trim().toLowerCase(Locale.ROOT) + "|" + address);
+    }
+
+    private String addressKey(String address) {
+        return hash("ip:" + address);
+    }
+
+    private static String hash(String value) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
         }
     }
 
+    private void count(String key, int limit, Instant now) {
+        Attempts current = entries.get(key);
+        rejectIfBlocked(current, now);
+        if (current == null) {
+            makeRoom(now);
+        }
+        Attempts attempts = current == null ? new Attempts(0, now, 0, null, now) : current;
+        boolean restart = attempts.blockedUntil() != null || attempts.windowStart().plus(window).isBefore(now);
+        int failures = restart ? 1 : attempts.failures() + 1;
+        Instant windowStart = restart ? now : attempts.windowStart();
+        if (failures < limit) {
+            entries.put(key, new Attempts(failures, windowStart, attempts.strikes(), null, now));
+            return;
+        }
+        Duration penalty = block.multipliedBy(1L << Math.min(attempts.strikes(), 10));
+        if (penalty.compareTo(maxBlock) > 0) {
+            penalty = maxBlock;
+        }
+        entries.put(key, new Attempts(failures, windowStart, attempts.strikes() + 1, now.plus(penalty), now));
+    }
+
+    private void rejectIfBlocked(Attempts attempts, Instant now) {
+        if (attempts != null && attempts.blockedUntil() != null && attempts.blockedUntil().isAfter(now)) {
+            throw tooManyAttempts();
+        }
+    }
+
+    /**
+     * Teto fixo de entradas. Cheio, saem as esquecidas e depois as sem bloqueio nem janela vigentes.
+     * Contador ativo nunca e apagado: sem espaco, a chave nova e recusada.
+     */
+    private void makeRoom(Instant now) {
+        if (entries.size() < maxEntries) {
+            return;
+        }
+        entries.values().removeIf(attempts -> attempts.touched().plus(FORGET_AFTER).isBefore(now));
+        if (entries.size() >= maxEntries) {
+            entries.values().removeIf(attempts -> !attempts.active(now, window));
+        }
+        if (entries.size() >= maxEntries) {
+            throw tooManyAttempts();
+        }
+    }
+
+    private static ResponseStatusException tooManyAttempts() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                "Muitas tentativas. Aguarde alguns minutos e tente novamente.");
+    }
+
     private record Attempts(int failures, Instant windowStart, int strikes, Instant blockedUntil, Instant touched) {
+        boolean active(Instant now, Duration window) {
+            return blockedUntil != null ? blockedUntil.isAfter(now) : !windowStart.plus(window).isBefore(now);
+        }
+
         Attempts giveBack(int limit) {
             int remaining = Math.max(0, failures - 1);
             boolean unblock = blockedUntil != null && remaining < limit;

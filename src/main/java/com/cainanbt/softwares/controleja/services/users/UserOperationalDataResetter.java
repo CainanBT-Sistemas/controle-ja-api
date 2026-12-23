@@ -30,7 +30,12 @@ public class UserOperationalDataResetter {
         deleteCategories(userId);
         deleteAccounts(userId);
         deleteSupportTickets(userId);
-        deletePushData(userId);
+        deletePushTokens(userId);
+    }
+
+    /** So no expurgo definitivo: redefinir dados ou desativar a conta mantem a escolha de notificacoes. */
+    public void deletePushPreferences(UUID userId) {
+        execute("DELETE FROM push_preferences WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
     private void breakCircularReferences(UUID userId) {
@@ -100,9 +105,8 @@ public class UserOperationalDataResetter {
         execute("DELETE FROM support_tickets WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
-    private void deletePushData(UUID userId) {
+    private void deletePushTokens(UUID userId) {
         execute("DELETE FROM push_tokens WHERE user_id = CAST(:userId AS uuid)", userId);
-        execute("DELETE FROM push_preferences WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
     private void execute(String sql, UUID userId) {

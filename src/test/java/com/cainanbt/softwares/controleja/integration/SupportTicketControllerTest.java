@@ -14,9 +14,12 @@ import jakarta.mail.Multipart;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -63,6 +66,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Import(SupportTicketControllerTest.AnsweredEvents.class)
+@ExtendWith(OutputCaptureExtension.class)
 class SupportTicketControllerTest extends BaseTest {
     @TestConfiguration
     static class AnsweredEvents {
@@ -283,6 +287,28 @@ class SupportTicketControllerTest extends BaseTest {
 
         request(operator).body(Map.of("status", "FECHADO")).put(ADMIN + "/" + id + "/status")
                 .then().statusCode(200).body("status", is("FECHADO"));
+    }
+
+    @Test
+    void auditsAdminAccessWithoutContentOrEmail(CapturedOutput output) {
+        var user = account(false);
+        var operator = account(true);
+        String id = create(user);
+
+        request(operator).get(ADMIN + "/" + id).then().statusCode(200);
+        request(operator).body(Map.of("response", "Texto sigiloso")).put(ADMIN + "/" + id + "/response")
+                .then().statusCode(200);
+        request(operator).body(Map.of("status", "FECHADO")).put(ADMIN + "/" + id + "/status").then().statusCode(200);
+
+        List<String> audit = output.getOut().lines().filter(line -> line.contains("support_admin_audit"))
+                .filter(line -> line.contains(id)).toList();
+        assertEquals(3, audit.size());
+        for (String action : new String[]{"find", "answer", "change_status"}) {
+            assertTrue(audit.stream().anyMatch(line ->
+                    line.contains("adminId=" + operator.id() + " action=" + action + " ticketId=" + id)));
+        }
+        assertTrue(audit.stream().noneMatch(line ->
+                line.contains("sigiloso") || line.contains(user.email()) || line.contains(operator.email())));
     }
 
     @Test

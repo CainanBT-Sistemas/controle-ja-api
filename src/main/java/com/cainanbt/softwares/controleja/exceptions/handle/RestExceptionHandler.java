@@ -106,6 +106,12 @@ public class RestExceptionHandler {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handlerMessageNotReadableException(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        // O limite de corpo estoura durante a leitura do JSON; o status original prevalece.
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.springframework.web.server.ResponseStatusException status) {
+                return handleStatus(status, request);
+            }
+        }
         return build(HttpStatus.BAD_REQUEST, "Erro de Validação", "Corpo da requisicao invalido ou mal formatado", ex, request);
     }
 

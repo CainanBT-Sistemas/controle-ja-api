@@ -190,7 +190,7 @@ public class UserServiceImpl implements UsersService {
             Users u = userOpt.get();
             accountDeletionService.deactivate(u);
             userRepository.save(u);
-            pushRepository.deleteByUser(id);
+            pushRepository.deleteTokensByUser(id);
             return true;
         }
         return false;

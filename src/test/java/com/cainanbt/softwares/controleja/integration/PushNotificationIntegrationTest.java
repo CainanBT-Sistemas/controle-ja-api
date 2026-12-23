@@ -7,6 +7,7 @@ import com.cainanbt.softwares.controleja.services.AccountActionEmailSender;
 import com.cainanbt.softwares.controleja.services.push.PushKind;
 import com.cainanbt.softwares.controleja.services.push.PushSender;
 import com.cainanbt.softwares.controleja.services.retention.PendingAccountPurgeService;
+import com.cainanbt.softwares.controleja.workers.PushTokenCleanupWorker;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +25,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,6 +74,7 @@ class PushNotificationIntegrationTest extends BaseTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired FakeSender sender;
     @Autowired PendingAccountPurgeService purgeService;
+    @Autowired PushTokenCleanupWorker cleanupWorker;
     @Autowired @Qualifier("pushExecutor") Executor pushExecutor;
     @MockitoBean AccountActionEmailSender accountEmailSender;
     @MockitoBean JavaMailSender mailSender;
@@ -122,7 +125,7 @@ class PushNotificationIntegrationTest extends BaseTest {
     void readsAndChangesPreferences() {
         var user = account(false);
         request(user).get(PREFERENCES).then().statusCode(200)
-                .body("promotions", is(true)).body("supportReplies", is(true));
+                .body("promotions", is(false)).body("supportReplies", is(true));
         preferences(user, false, true);
         request(user).get(PREFERENCES).then().statusCode(200)
                 .body("promotions", is(false)).body("supportReplies", is(true));
@@ -139,6 +142,7 @@ class PushNotificationIntegrationTest extends BaseTest {
         var muted = account(false);
         register(reader, "phone");
         register(reader, "tablet");
+        preferences(reader, true, true);
         register(muted, "muted");
         preferences(muted, false, true);
 
@@ -190,6 +194,8 @@ class PushNotificationIntegrationTest extends BaseTest {
         var other = account(false);
         register(reader, "reader");
         register(other, "other");
+        preferences(reader, true, true);
+        preferences(other, true, true);
 
         publish(operator, reader.id());
 
@@ -221,6 +227,7 @@ class PushNotificationIntegrationTest extends BaseTest {
         register(user, "dead");
         register(user, "flaky");
         register(user, "boom");
+        preferences(user, true, true);
         sender.results.put("dead", PushSender.Result.INVALID_TOKEN);
         sender.results.put("flaky", PushSender.Result.FAILED);
         sender.exploding.add("boom");
@@ -237,18 +244,20 @@ class PushNotificationIntegrationTest extends BaseTest {
     }
 
     @Test
-    void resetDeletionAndPurgeRemoveTokensAndPreferences() {
+    void resetAndDeletionKeepPreferencesAndOnlyThePurgeRemovesThem() {
         var reset = account(false);
         register(reset, "reset");
         preferences(reset, false, false);
         request(reset).post("/users/" + reset.id() + "/reset").then().statusCode(200);
-        assertEquals(0, tokens(reset) + preferenceRows(reset));
+        assertEquals(0, tokens(reset));
+        assertEquals(1, preferenceRows(reset));
 
         var deleted = account(false);
         register(deleted, "deleted");
         preferences(deleted, false, false);
         request(deleted).delete("/users/" + deleted.id()).then().statusCode(200);
-        assertEquals(0, tokens(deleted) + preferenceRows(deleted));
+        assertEquals(0, tokens(deleted));
+        assertEquals(1, preferenceRows(deleted));
 
         var purged = account(false);
         register(purged, "purged");
@@ -256,6 +265,49 @@ class PushNotificationIntegrationTest extends BaseTest {
         jdbc.update("UPDATE users SET deleted_at = 1 WHERE id = ?", UUID.fromString(purged.id()));
         purgeService.purge(2, false, 100, 10);
         assertEquals(0, tokens(purged) + preferenceRows(purged));
+    }
+
+    @Test
+    void promotionsStayOffUntilTheUserTurnsThemOn() {
+        var operator = account(true);
+        var user = account(false);
+        register(user, "device");
+        request(user).get(PREFERENCES).then().statusCode(200)
+                .body("promotions", is(false)).body("supportReplies", is(true));
+
+        publish(operator, null);
+        assertEquals(List.of(), drained());
+        answer(operator, ticket(user));
+        assertEquals(List.of(new Sent("device", PushKind.SUPPORT)), drained());
+    }
+
+    @Test
+    void keepsOnlyTheTenMostRecentTokensPerUser() {
+        var user = account(false);
+        for (int i = 0; i < 10; i++) {
+            register(user, "old-" + i);
+            jdbc.update("UPDATE push_tokens SET last_seen_at = ? WHERE token = ?", i + 1L, "old-" + i);
+        }
+        register(user, "new");
+
+        assertEquals(10, tokens(user));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM push_tokens WHERE token = 'old-0'",
+                Integer.class));
+    }
+
+    @Test
+    void cleanupRemovesTokensUnusedForMoreThanNinetyDays() {
+        var user = account(false);
+        register(user, "stale");
+        register(user, "recent");
+        long now = System.currentTimeMillis();
+        long day = Duration.ofDays(1).toMillis();
+        jdbc.update("UPDATE push_tokens SET last_seen_at = ? WHERE token = 'stale'", now - 91 * day);
+        jdbc.update("UPDATE push_tokens SET last_seen_at = ? WHERE token = 'recent'", now - 89 * day);
+
+        cleanupWorker.removeStaleTokens();
+
+        assertEquals(List.of("recent"), jdbc.queryForList("SELECT token FROM push_tokens", String.class));
     }
 
     private List<Sent> drained() {

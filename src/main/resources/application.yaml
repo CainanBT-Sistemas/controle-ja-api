@@ -46,6 +46,7 @@ spring:
           writetimeout: 20000
           starttls:
             enable: ${SMTP_STARTTLS:true}
+            required: true
 
   security:
     oauth2:
