@@ -76,6 +76,12 @@ public class Vehicle {
     @Column
     private Double tankCapacity;
 
+    @Column(name = "default_account_id")
+    private UUID defaultAccountId;
+
+    @Column(name = "default_card_id")
+    private UUID defaultCardId;
+
     @Column
     private Long updatedAt;
 

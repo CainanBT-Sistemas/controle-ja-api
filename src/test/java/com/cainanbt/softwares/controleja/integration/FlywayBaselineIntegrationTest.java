@@ -88,7 +88,7 @@ class FlywayBaselineIntegrationTest {
             "fk_category_user",
             "fk_credit_cards_account",
             "fk_credit_cards_user",
-            "fk_vehicles_user",
+            "fk_vehicles_user", "fk_vehicles_default_account", "fk_vehicles_default_card",
             "fk_recurrence_rules_account",
             "fk_recurrence_rules_category",
             "fk_recurrence_rules_target_account",
@@ -294,13 +294,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("27", current.getVersion().getVersion());
+        assertEquals("28", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                27,
+                28,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28') AND success = true",
                         Integer.class
                 )
         );
@@ -686,7 +686,7 @@ class FlywayBaselineIntegrationTest {
                 "avg_km_per_liter_gasoline",
                 "current_odometer",
                 "initial_odometer",
-                "tank_capacity",
+                "default_account_id", "default_card_id", "tank_capacity",
                 "plan_restricted",
                 "year",
                 "created_at",

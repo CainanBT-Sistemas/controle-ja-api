@@ -800,6 +800,35 @@ public class VehicleControllerTest extends BaseTest {
                 .body("retroactive", is(true));
     }
 
+    @Test
+    @DisplayName("Conta padrão do veículo: salva, limpa e só aceita a do próprio usuário")
+    void shouldKeepTheDefaultAccountOfTheVehicle() {
+        VehicleDTO vDto = new VehicleDTO();
+        vDto.setName("Moto");
+        vDto.setBrand("Honda");
+        vDto.setModel("CG");
+        vDto.setYear(2022);
+        vDto.setCurrentOdometer(new BigDecimal("100.00"));
+        vDto.setDefaultAccountId(walletId);
+
+        String vehicleId = given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(vDto).post("/vehicles")
+                .then().statusCode(200).body("defaultAccountId", is(walletId.toString()))
+                .extract().path("id");
+
+        vDto.setDefaultAccountId(UUID.randomUUID());
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(vDto).put("/vehicles/" + vehicleId)
+                .then().statusCode(400);
+
+        // Conta apagada depois de virar padrao nao impede editar o veiculo.
+        jdbcTemplate.update("UPDATE accounts SET deleted_at = 1 WHERE id = ?", walletId);
+        vDto.setDefaultAccountId(walletId);
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON).body(vDto).put("/vehicles/" + vehicleId)
+                .then().statusCode(200).body("defaultAccountId", nullValue());
+    }
+
     private String createVehicleTransaction(String vehicleId, String name, long date, BigDecimal currentOdometer) {
         return given().header("Authorization", "Bearer " + token)
                 .contentType(ContentType.JSON).body(vehicleTransactionDTO(vehicleId, name, date, currentOdometer))
