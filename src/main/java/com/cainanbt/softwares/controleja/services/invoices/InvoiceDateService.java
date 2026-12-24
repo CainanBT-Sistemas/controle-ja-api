@@ -2,6 +2,7 @@ package com.cainanbt.softwares.controleja.services.invoices;
 
 import com.cainanbt.softwares.controleja.entities.CreditCard;
 import com.cainanbt.softwares.controleja.entities.Invoices;
+import com.cainanbt.softwares.controleja.services.salary.BusinessDays;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
 import org.springframework.stereotype.Component;
 
@@ -108,7 +109,7 @@ public class InvoiceDateService {
      */
     private LocalDate nextBusinessDay(LocalDate date) {
         LocalDate adjusted = date;
-        while (isWeekend(adjusted) || isHoliday(adjusted)) {
+        while (isWeekend(adjusted) || BusinessDays.isHoliday(adjusted)) {
             adjusted = adjusted.plusDays(1);
         }
         return adjusted;
@@ -119,12 +120,5 @@ public class InvoiceDateService {
      */
     private boolean isWeekend(LocalDate date) {
         return date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
-    }
-
-    /**
-     * Ponto único para plugar calendário de feriados quando o projeto tiver essa fonte.
-     */
-    private boolean isHoliday(LocalDate date) {
-        return false;
     }
 }

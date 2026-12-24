@@ -242,7 +242,7 @@ class VehicleCreditCardExpenseIntegrationTest extends BaseTest {
         CreditCardDTO card = new CreditCardDTO();
         card.setName("Cartão veículo");
         card.setTotalLimit(new BigDecimal("5000.00"));
-        card.setCloseDay(28);
+        card.setCloseDay(15);
         card.setBestDay(20);
         return given().header("Authorization", bearer()).contentType(ContentType.JSON).body(card)
                 .post("/cards").then().statusCode(200).extract().as(CreditCardResponseDTO.class);

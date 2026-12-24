@@ -25,7 +25,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
@@ -50,7 +50,7 @@ import java.util.UUID;
 @Setter
 @ToString
 @SQLDelete(sql = "UPDATE transactions SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@Where(clause = "deleted_at IS NULL")
+@SQLRestriction("deleted_at IS NULL")
 public class Transactions {
     @Id
     private UUID id;

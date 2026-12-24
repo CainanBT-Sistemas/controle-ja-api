@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.controller;
 
+import com.cainanbt.softwares.controleja.services.ItemOrderService;
+import com.cainanbt.softwares.controleja.dtos.ItemOrderDTO;
 import com.cainanbt.softwares.controleja.dtos.AccountDTO;
 import com.cainanbt.softwares.controleja.dtos.BalanceAdjustmentDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.AccountResponseDTO;
@@ -27,10 +29,13 @@ import java.util.UUID;
 public class AccountsController {
     private final AccountsService accountsService;
     private final TransactionService transactionService;
+    private final ItemOrderService itemOrderService;
 
-    public AccountsController(AccountsService accountsService, TransactionService transactionService) {
+    public AccountsController(AccountsService accountsService, TransactionService transactionService,
+                              ItemOrderService itemOrderService) {
         this.accountsService = accountsService;
         this.transactionService = transactionService;
+        this.itemOrderService = itemOrderService;
     }
 
     /**
@@ -55,6 +60,12 @@ public class AccountsController {
     @GetMapping("/{id}")
     public ResponseEntity<AccountResponseDTO> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(AccountResponseDTO.toDTO(accountsService.findMyAccountById(id)));
+    }
+
+    @PutMapping("/order")
+    public ResponseEntity<Void> order(@RequestBody @Valid ItemOrderDTO dto) {
+        itemOrderService.orderAccounts(dto.ids());
+        return ResponseEntity.noContent().build();
     }
 
     /**

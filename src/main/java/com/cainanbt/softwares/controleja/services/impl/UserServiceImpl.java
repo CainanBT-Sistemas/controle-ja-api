@@ -8,6 +8,7 @@ import com.cainanbt.softwares.controleja.dtos.UserUpdateTokenDTO;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.RoleEnum;
 import com.cainanbt.softwares.controleja.exceptions.models.BadRequestException;
+import com.cainanbt.softwares.controleja.repositories.PushRepository;
 import com.cainanbt.softwares.controleja.repositories.UsersRepository;
 import com.cainanbt.softwares.controleja.services.AccountDeletionService;
 import com.cainanbt.softwares.controleja.services.ClosedTestAccessPolicy;
@@ -41,6 +42,7 @@ public class UserServiceImpl implements UsersService {
     private final UserOperationalDataResetter operationalDataResetter;
     private final ClosedTestAccessPolicy closedTestAccessPolicy;
     private final AccountDeletionService accountDeletionService;
+    private final PushRepository pushRepository;
 
     /**
      * Busca usuario pelo email e id, usada para validacoes que exigem os dois identificadores.
@@ -188,6 +190,7 @@ public class UserServiceImpl implements UsersService {
             Users u = userOpt.get();
             accountDeletionService.deactivate(u);
             userRepository.save(u);
+            pushRepository.deleteTokensByUser(id);
             return true;
         }
         return false;

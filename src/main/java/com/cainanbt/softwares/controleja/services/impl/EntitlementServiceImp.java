@@ -6,11 +6,13 @@ import com.cainanbt.softwares.controleja.dtos.responses.UserEntitlementsDTO;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.EffectivePlan;
 import com.cainanbt.softwares.controleja.repositories.ClosedTestTesterRepository;
+import com.cainanbt.softwares.controleja.repositories.PlusTrialRepository;
 import com.cainanbt.softwares.controleja.services.EntitlementService;
 import com.cainanbt.softwares.controleja.services.billing.BillingRights;
 import com.cainanbt.softwares.controleja.services.entitlements.EntitlementReconciliationService;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Locale;
 
 @Service
@@ -19,15 +21,18 @@ public class EntitlementServiceImp implements EntitlementService {
     private final ClosedTestTesterRepository testerRepository;
     private final EntitlementReconciliationService reconciliationService;
     private final BillingRights billingRights;
+    private final PlusTrialRepository plusTrialRepository;
 
     public EntitlementServiceImp(
             ClosedTestTesterRepository testerRepository,
             EntitlementReconciliationService reconciliationService,
-            BillingRights billingRights
+            BillingRights billingRights,
+            PlusTrialRepository plusTrialRepository
     ) {
         this.testerRepository = testerRepository;
         this.reconciliationService = reconciliationService;
         this.billingRights = billingRights;
+        this.plusTrialRepository = plusTrialRepository;
     }
 
     @Override
@@ -46,6 +51,16 @@ public class EntitlementServiceImp implements EntitlementService {
 
     @Override
     public EffectivePlan resolvePlan(Users user) {
+        EffectivePlan plan = resolveBasePlan(user);
+        if (user != null && !plan.isPlusEquivalent()
+                && plusTrialRepository.existsByUserIdAndExpiresAtAfter(user.getId(), Instant.now())) {
+            return plan.isTester() ? EffectivePlan.TESTER_PLUS : EffectivePlan.PLUS;
+        }
+        return plan;
+    }
+
+    @Override
+    public EffectivePlan resolveBasePlan(Users user) {
         EffectivePlan plan = EffectivePlan.FREE;
         if (user != null) {
             plan = user.getPlan() == null

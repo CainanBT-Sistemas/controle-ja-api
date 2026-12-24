@@ -7,6 +7,7 @@ import com.cainanbt.softwares.controleja.utils.DateUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -23,9 +24,13 @@ public class RecurrenceWorkerService {
     /**
      * Projeta lancamentos futuros para regras ativas, mantendo cada erro isolado por regra.
      */
+    @Scheduled(
+            cron = "${app.config.recurrence.cron:0 15 3 * * *}",
+            zone = "${app.config.recurrence.zone:America/Sao_Paulo}"
+    )
     public void processProjections() {
         List<RecurrenceRule> activeRules = recurrenceRuleService.findAllActiveRules();
-        LocalDate projectionLimit = LocalDate.now(DateUtils.zoneId).plusYears(1);
+        LocalDate projectionLimit = DateUtils.recurrenceProjectionLimit();
 
         for (RecurrenceRule rule : activeRules) {
             try {

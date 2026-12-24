@@ -17,7 +17,7 @@ import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.util.UUID;
 
@@ -34,7 +34,7 @@ import java.util.UUID;
 @Setter
 @ToString(exclude = {"password", "refreshToken"})
 @SQLDelete(sql = "UPDATE users SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@Where(clause = "deleted_at IS NULL")
+@SQLRestriction("deleted_at IS NULL")
 public class Users {
 
     @Id
@@ -66,7 +66,7 @@ public class Users {
     @Builder.Default
     @Column(name = "entitlement_touched_at", nullable = false)
     private Long entitlementTouchedAt = 0L;
-    @Column(nullable = false)
+    @Column(name = "oauth2user", nullable = false)
     private Boolean oauth2User;
     @Column(nullable = false)
     @Builder.Default
@@ -77,9 +77,9 @@ public class Users {
     @Column(nullable = false)
     @Builder.Default
     private Long sessionVersion = 0L;
-    @Column(nullable = true, columnDefinition = "TEXT")
+    @Column(name = "oauth2provider", nullable = true, columnDefinition = "TEXT")
     private String oauth2Provider;
-    @Column(nullable = true, columnDefinition = "TEXT")
+    @Column(name = "oauth2provider_id", nullable = true, columnDefinition = "TEXT")
     private String oauth2ProviderId;
     @Column(nullable = true, columnDefinition = "TEXT")
     private String refreshToken;

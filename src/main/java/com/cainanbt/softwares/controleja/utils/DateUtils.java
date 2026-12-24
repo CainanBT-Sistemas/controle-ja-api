@@ -3,6 +3,7 @@ package com.cainanbt.softwares.controleja.utils;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -15,6 +16,11 @@ public interface DateUtils {
 
     static LocalDate stringToLocalDate(String s){
         return LocalDate.parse(s,DATE_FORMATTER);
+    }
+
+    /** Recorrencias projetadas ate o fim do mes +13: cobre 12 parcelas de compra feita apos o fechamento. */
+    static LocalDate recurrenceProjectionLimit(){
+        return YearMonth.now(zoneId).plusMonths(13).atEndOfMonth();
     }
 
     static long getEpochNow(){

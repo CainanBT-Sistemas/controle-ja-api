@@ -15,6 +15,8 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     /**
      * Lista categorias ativas pertencentes ao usuário.
      */
+    @Query("SELECT c FROM Category c WHERE c.user.id = :userId AND c.deletedAt IS NULL "
+            + "ORDER BY c.createdAt ASC, c.name ASC, c.id ASC")
     List<Category> findByUserIdAndDeletedAtIsNull(UUID userId);
 
     /**

@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface RecurrenceRuleRepository extends JpaRepository<RecurrenceRule, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT r FROM RecurrenceRule r WHERE r.id = :id")
+    @Query("SELECT r FROM RecurrenceRule r WHERE r.id = :id AND r.deletedAt IS NULL")
     Optional<RecurrenceRule> findByIdForUpdate(@Param("id") UUID id);
 
     @EntityGraph(attributePaths = {"account", "targetAccount", "category", "user"})

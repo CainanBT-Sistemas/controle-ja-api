@@ -13,6 +13,16 @@ spring:
       idle-timeout: ${DB_IDLE_TIMEOUT_MS:30000}
       max-lifetime: ${DB_MAX_LIFETIME_MS:1800000}
 
+  servlet:
+    multipart:
+      # Folga sobre os 2 MB por imagem (validados no servico); threshold alto para nao gravar em disco.
+      max-file-size: 3MB
+      max-request-size: 10MB
+      file-size-threshold: 4MB
+
+  jackson:
+    # Mantem o JSON que o app Mobile ja consome (ordem, nulos, datas).
+    use-jackson2-defaults: true
   jpa:
     hibernate:
       ddl-auto: none
@@ -30,8 +40,13 @@ spring:
       mail:
         smtp:
           auth: ${SMTP_AUTH:true}
+          # Sem limite, um SMTP travado prenderia a requisicao que envia anexos.
+          connectiontimeout: 10000
+          timeout: 20000
+          writetimeout: 20000
           starttls:
             enable: ${SMTP_STARTTLS:true}
+            required: true
 
   security:
     oauth2:
@@ -52,6 +67,13 @@ spring:
             user-name-attribute: sub
 
 app:
+  push:
+    firebase:
+      # Caminho do JSON da conta de servico, fora do repositorio. Vazio: envio simulado.
+      service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
+  goals:
+    alerts:
+      delay-ms: ${GOAL_ALERT_DELAY_MS:300000}
   billing:
     google-play:
       enabled: ${BILLING_GOOGLE_PLAY_ENABLED:false}
@@ -70,8 +92,20 @@ app:
       refresh-expiration-ms: 86400000
     token:
       issue: controle_ja_api
+    support:
+      email: ${SUPPORT_EMAIL:controlejasuporte@gmail.com}
+      max-tickets-per-hour: ${SUPPORT_MAX_TICKETS_PER_HOUR:5}
     closed-test:
       enabled: ${CLOSED_TEST_ENABLED:false}
+    # Ativacao e prorrogacao do teste do Plus. Acompanha o teste fechado se nao for definida.
+    plus-trial:
+      enabled: ${PLUS_TRIAL_ENABLED:${CLOSED_TEST_ENABLED:false}}
+    login-limit:
+      max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+      ip-max-attempts: ${LOGIN_IP_MAX_ATTEMPTS:30}
+      window-minutes: ${LOGIN_WINDOW_MINUTES:15}
+      block-minutes: ${LOGIN_BLOCK_MINUTES:15}
+      max-block-minutes: ${LOGIN_MAX_BLOCK_MINUTES:60}
     account-action:
       pepper: ${ACCOUNT_ACTION_TOKEN_PEPPER:}
       expiry-minutes: ${ACCOUNT_ACTION_EXPIRY_MINUTES:15}
@@ -82,6 +116,9 @@ app:
       reactivation-days: ${ACCOUNT_REACTIVATION_DAYS:60}
       email-enabled: ${ACCOUNT_ACTION_EMAIL_ENABLED:false}
       sender: ${ACCOUNT_ACTION_EMAIL_SENDER:}
+    recurrence:
+      cron: ${RECURRENCE_CRON:0 15 3 * * *}
+      zone: ${RECURRENCE_ZONE:America/Sao_Paulo}
     data-retention:
       enabled: ${DATA_RETENTION_ENABLED:false}
       dry-run: ${DATA_RETENTION_DRY_RUN:true}
@@ -98,9 +135,13 @@ springdoc:
     path: /swagger-ui.html
 
 server:
+  # Atras de um proxy, use "native" para o limite de login enxergar o IP real do usuario.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
   address: 0.0.0.0
   port: ${PORT:${SERVER_PORT:8080}}
   tomcat:
+    # Deixa o cliente receber o erro de upload grande em vez de ter a conexao cortada.
+    max-swallow-size: 12MB
     threads:
       max: ${TOMCAT_MAX_THREADS:32}
       min-spare: ${TOMCAT_MIN_SPARE_THREADS:2}
@@ -109,7 +150,8 @@ server:
 
 management:
   endpoints:
-    enabled-by-default: false
+    access:
+      default: none
     web:
       base-path: /actuator
       discovery:
@@ -118,8 +160,10 @@ management:
         include: health
   endpoint:
     health:
-      enabled: true
+      access: read-only
       show-details: never
+      probes:
+        enabled: false
       status:
         http-mapping:
           down: 503

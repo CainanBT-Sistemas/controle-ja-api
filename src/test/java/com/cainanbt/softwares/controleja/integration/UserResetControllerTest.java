@@ -8,7 +8,7 @@ import io.restassured.http.ContentType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
@@ -24,12 +24,12 @@ import static org.mockito.Mockito.reset;
 
 public class UserResetControllerTest extends BaseTest {
 
-    private static final int DEFAULT_CATEGORY_COUNT = 27;
+    private static final int DEFAULT_CATEGORY_COUNT = 82;
 
     @Autowired
     private JdbcTemplate jdbc;
 
-    @SpyBean
+    @MockitoSpyBean
     private UserDefaultDataInitializer defaultDataInitializer;
 
     @Test

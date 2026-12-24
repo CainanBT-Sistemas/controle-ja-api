@@ -18,7 +18,9 @@ class VehicleServiceImplTest {
     void shouldAllowInternalOdometerRecalculationForRestrictedVehicle() {
         VehicleRepository repository = mock(VehicleRepository.class);
         EntitlementMutationGuard entitlementGuard = mock(EntitlementMutationGuard.class);
-        VehicleServiceImpl service = new VehicleServiceImpl(repository, entitlementGuard);
+        VehicleServiceImpl service = new VehicleServiceImpl(repository, entitlementGuard,
+                mock(com.cainanbt.softwares.controleja.repositories.AccountsRepository.class),
+                mock(com.cainanbt.softwares.controleja.repositories.CreditCardRepository.class));
         Vehicle vehicle = Vehicle.builder()
                 .planRestricted(true)
                 .currentOdometer(new BigDecimal("1000.0"))

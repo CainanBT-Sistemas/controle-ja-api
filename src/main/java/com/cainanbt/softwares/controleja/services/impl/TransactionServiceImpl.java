@@ -156,7 +156,7 @@ public class TransactionServiceImpl implements TransactionService {
         // CORREÇÃO: Roda na mesma thread. É tão rápido (5ms) que não vai travar o celular.
         // Como roda dentro da mesma transação, o banco enxerga a regra que acabou de ser criada!
         if (savedTransaction.getRecurrenceRule() != null && Boolean.TRUE.equals(dto.getIsFixed())) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(savedTransaction.getRecurrenceRule(), limiteProjecao);
         }
 
@@ -2191,11 +2191,11 @@ public class TransactionServiceImpl implements TransactionService {
 
         // 2. AGORA SIM GERA AS PROJEÇÕES (O banco já consegue enxergar a transação do passo 1)
         if (transformToFixed) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(transaction.getRecurrenceRule(), limiteProjecao);
         }
         if (shouldGenerateProjectionsForUpdatedRule && transaction.getRecurrenceRule() != null) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(transaction.getRecurrenceRule(), limiteProjecao);
         }
 
@@ -2617,6 +2617,9 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional
     public void generateProjectionsForRule(RecurrenceRule rule, LocalDate limitDate) {
+        if (referencesDeletedData(rule)) {
+            return;
+        }
         entitlementGuard.reconcileForMutation(rule.getUser());
         if (rule.getType() == TransactionType.TRANSFERENCIA) {
             rule.setCategory(categoryService.findTransferCategory(rule.getUser()));
@@ -2890,6 +2893,13 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     private record TransferPair(Transactions out, Transactions in) {
+    }
+
+    /** Regra que aponta para cadastro excluído não gera novos lançamentos. */
+    private boolean referencesDeletedData(RecurrenceRule rule) {
+        return rule.getAccount().getDeletedAt() != null
+                || (rule.getTargetAccount() != null && rule.getTargetAccount().getDeletedAt() != null)
+                || (rule.getType() != TransactionType.TRANSFERENCIA && rule.getCategory().getDeletedAt() != null);
     }
 
     private void createProjectedCreditCardExpense(RecurrenceRule rule, long epochNextDate) {

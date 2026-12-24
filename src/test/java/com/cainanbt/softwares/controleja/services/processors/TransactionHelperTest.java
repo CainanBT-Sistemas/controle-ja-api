@@ -3,6 +3,7 @@ package com.cainanbt.softwares.controleja.services.processors;
 import com.cainanbt.softwares.controleja.dtos.TransactionDTO;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Category;
+import com.cainanbt.softwares.controleja.entities.CreditCard;
 import com.cainanbt.softwares.controleja.entities.RecurrenceRule;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.RecurrenceFrequency;
@@ -11,10 +12,13 @@ import com.cainanbt.softwares.controleja.enums.TransactionType;
 import com.cainanbt.softwares.controleja.exceptions.models.BadRequestException;
 import com.cainanbt.softwares.controleja.services.AccountsService;
 import com.cainanbt.softwares.controleja.services.RecurrenceRuleService;
+import com.cainanbt.softwares.controleja.services.invoices.InvoiceDateService;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,6 +28,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -164,7 +170,7 @@ class TransactionHelperTest {
     @Test
     void calculateInvoiceDate_shouldReturnStartOfDueDayWithoutTimezoneD1() {
         LocalDateTime dueDate = helper.calculateInvoiceDate(
-                LocalDateTime.of(2026, 8, 25, 12, 30),
+                LocalDateTime.of(2026, 8, 24, 12, 30),
                 25,
                 10
         );
@@ -176,7 +182,7 @@ class TransactionHelperTest {
     @Test
     void calculateInvoiceDate_shouldReturnNinthDayWithoutTimezoneD1() {
         LocalDateTime dueDate = helper.calculateInvoiceDate(
-                LocalDateTime.of(2026, 8, 25, 12, 30),
+                LocalDateTime.of(2026, 8, 24, 12, 30),
                 25,
                 9
         );
@@ -188,7 +194,7 @@ class TransactionHelperTest {
     @Test
     void calculateInvoiceDate_shouldKeepWeekendBusinessDayAdjustmentWithoutExtraD1() {
         LocalDateTime dueDate = helper.calculateInvoiceDate(
-                LocalDateTime.of(2026, 8, 25, 12, 30),
+                LocalDateTime.of(2026, 8, 24, 12, 30),
                 25,
                 12
         );
@@ -207,6 +213,24 @@ class TransactionHelperTest {
 
         assertEquals(LocalDateTime.of(2026, 9, 30, 0, 0), dueDate);
         assertEquals(LocalDate.of(2026, 9, 30), DateUtils.epochToLocalDate(DateUtils.localDateTimeToEpoch(dueDate)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // fecha depois do dia do vencimento: vence no mes seguinte ao fechamento
+            "2026-12-23, 28, 5, 2027-01-05", "2026-12-28, 28, 5, 2027-02-05", "2026-08-25, 25, 10, 2026-10-12",
+            // fecha antes do vencimento: sem mudanca
+            "2026-12-04, 5, 15, 2026-12-15", "2026-12-23, 5, 15, 2027-01-15"
+    })
+    void calculateInvoiceDate_shouldAgreeWithInvoiceDateService(LocalDate purchase, int closeDay, int bestDay, LocalDate due) {
+        CreditCard card = CreditCard.builder().closeDay(closeDay).bestDay(bestDay).build();
+        InvoiceDateService dates = new InvoiceDateService();
+
+        LocalDate result = helper.calculateInvoiceDate(purchase.atTime(12, 0), closeDay, bestDay).toLocalDate();
+
+        assertEquals(due, result);
+        assertTrue(purchase.isBefore(dates.calculateCloseDate(card, result.getMonthValue(), result.getYear())));
+        assertFalse(purchase.isBefore(dates.calculatePreviousCloseDate(card, result.getMonthValue(), result.getYear())));
     }
 
     private TransactionDTO recurrenceDto(RecurrenceFrequency frequency) {

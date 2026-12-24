@@ -19,6 +19,8 @@ public class VehicleResponseDTO {
     private String plate;
     private Double tankCapacity;
     private Boolean planRestricted;
+    private UUID defaultAccountId;
+    private UUID defaultCardId;
 
     public static VehicleResponseDTO toDTO(Vehicle entity) {
         VehicleResponseDTO dto = new VehicleResponseDTO();
@@ -33,6 +35,8 @@ public class VehicleResponseDTO {
         dto.setYear(entity.getYear());
         dto.setTankCapacity(entity.getTankCapacity());
         dto.setPlanRestricted(Boolean.TRUE.equals(entity.getPlanRestricted()));
+        dto.setDefaultAccountId(entity.getDefaultAccountId());
+        dto.setDefaultCardId(entity.getDefaultCardId());
         return dto;
     }
 }

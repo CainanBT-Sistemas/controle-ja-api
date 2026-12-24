@@ -6,8 +6,9 @@ import com.cainanbt.softwares.controleja.services.billing.BillingService.Purchas
 import com.cainanbt.softwares.controleja.services.billing.BillingSettings;
 import com.cainanbt.softwares.controleja.services.billing.PubSubAuthorization;
 import com.cainanbt.softwares.controleja.utils.SecurityContextUtils;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -92,7 +93,7 @@ public class BillingController {
             boolean voided = payload.hasNonNull("voidedPurchaseNotification");
             if (voided) {
                 event = payload.path("voidedPurchaseNotification");
-                product = switch (event.path("productType").asInt()) {
+                product = switch (event.path("productType").asInt(0)) {
                     case 1 -> BillingSettings.PLUS;
                     case 2 -> BillingSettings.NO_ADS;
                     default -> throw invalidNotification();
@@ -115,17 +116,17 @@ public class BillingController {
             String token = requiredText(event, "purchaseToken", 4096);
             return new BillingService.Notification(id, type,
                     new BillingService.PurchaseRequest(packageName, product, null, token), voided);
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | JacksonException | IllegalArgumentException e) {
             throw invalidNotification();
         }
     }
 
     private static String requiredText(JsonNode node, String field, int max) {
         JsonNode value = node == null ? null : node.get(field);
-        if (value == null || !value.isTextual() || value.textValue().isBlank() || value.textValue().length() > max) {
+        if (value == null || !value.isString() || value.stringValue().isBlank() || value.stringValue().length() > max) {
             throw invalidNotification();
         }
-        return value.textValue();
+        return value.stringValue();
     }
 
     private static BillingProblem invalidNotification() {

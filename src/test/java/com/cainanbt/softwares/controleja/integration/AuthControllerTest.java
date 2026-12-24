@@ -140,15 +140,19 @@ public class AuthControllerTest extends BaseTest {
     @Test
     @DisplayName("Deve retornar entitlement Tester quando email estiver na allowlist interna")
     void shouldReturnTesterEntitlementsWhenEmailIsAllowed() {
+        // E-mail proprio: o banco e compartilhado entre os contextos de teste e outra classe usa o TESTER_EMAIL.
+        String email = "auth-tester-" + java.util.UUID.randomUUID() + "@controleja.local";
+        testerRepository.saveAndFlush(TestUserFixtures.activeTester(email));
+
         InsertUpdateUserDTO user = new InsertUpdateUserDTO();
         user.setUsername("tester_user");
-        user.setEmail(TestUserFixtures.TESTER_EMAIL);
+        user.setEmail(email);
         user.setPassword("123456");
         given().contentType(ContentType.JSON).body(user).post("/users/register").then().statusCode(200);
         verifyEmail(user.getEmail());
 
         UserLoginDTO login = UserLoginDTO.builder()
-                .email(TestUserFixtures.TESTER_EMAIL)
+                .email(email)
                 .password("123456")
                 .build();
 
@@ -169,5 +173,24 @@ public class AuthControllerTest extends BaseTest {
         given().contentType(ContentType.JSON).body(Collections.singletonMap("token", "invalid.token.value"))
                 .when().post("/auth/auto-login")
                 .then().statusCode(400);
+    }
+
+    @Test
+    @DisplayName("Deve bloquear com 429 depois de cinco senhas erradas")
+    void shouldBlockAfterRepeatedWrongPasswords() {
+        UserLoginDTO login = UserLoginDTO.builder()
+                .email("brute-" + java.util.UUID.randomUUID() + "@teste.com")
+                .password("senha_errada")
+                .build();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            given().contentType(ContentType.JSON).body(login)
+                    .when().post("/auth")
+                    .then().statusCode(400);
+        }
+        given().contentType(ContentType.JSON).body(login)
+                .when().post("/auth")
+                .then().statusCode(429)
+                .body("message", is("Muitas tentativas. Aguarde alguns minutos e tente novamente."));
     }
 }

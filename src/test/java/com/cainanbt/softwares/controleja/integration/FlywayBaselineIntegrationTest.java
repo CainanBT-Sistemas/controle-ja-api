@@ -15,7 +15,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -47,6 +47,9 @@ class FlywayBaselineIntegrationTest {
     private static final Set<String> DOMAIN_TABLES = Set.of(
             "internal_notices",
             "internal_notice_reads",
+            "support_tickets",
+            "push_tokens",
+            "push_preferences",
             "users",
             "accounts",
             "category",
@@ -60,13 +63,24 @@ class FlywayBaselineIntegrationTest {
             "closed_test_testers",
             "account_action_tokens",
             "billing_purchases",
-            "billing_events"
+            "billing_events",
+            "plus_trials",
+            "goals",
+            "goal_settings",
+            "goal_alerts",
+            "salary_profiles",
+            "salary_deductions",
+            "salary_receipts",
+            "salary_entries"
     );
 
     private static final Map<String, Set<String>> EXPECTED_COLUMNS = expectedColumns();
 
     private static final Set<String> EXPECTED_FOREIGN_KEYS = Set.of(
             "internal_notices_recipient_id_fkey",
+            "support_tickets_user_id_fkey",
+            "push_tokens_user_id_fkey",
+            "push_preferences_user_id_fkey",
             "internal_notice_reads_notice_id_fkey",
             "internal_notice_reads_user_id_fkey",
             "fk_accounts_user",
@@ -74,7 +88,7 @@ class FlywayBaselineIntegrationTest {
             "fk_category_user",
             "fk_credit_cards_account",
             "fk_credit_cards_user",
-            "fk_vehicles_user",
+            "fk_vehicles_user", "fk_vehicles_default_account", "fk_vehicles_default_card",
             "fk_recurrence_rules_account",
             "fk_recurrence_rules_category",
             "fk_recurrence_rules_target_account",
@@ -98,11 +112,24 @@ class FlywayBaselineIntegrationTest {
             "fk_installment_plan_user",
             "fk_installment_advanced_from_invoice",
             "fk_account_action_tokens_user",
-            "fk_billing_purchases_user"
+            "fk_billing_purchases_user",
+            "fk_plus_trials_user",
+            "fk_goals_user",
+            "fk_goals_category",
+            "fk_goals_account",
+            "fk_goal_settings_user",
+            "fk_goal_alerts_goal",
+            "fk_salary_profiles_user",
+            "fk_salary_deductions_profile",
+            "fk_salary_receipts_user",
+            "fk_salary_entries_user"
     );
 
     private static final Set<String> EXPECTED_INDEXES = Set.of(
             "idx_internal_notices_recipient_date",
+            "idx_support_tickets_user_date",
+            "idx_support_tickets_status_date",
+            "idx_push_tokens_user",
             "idx_internal_notice_reads_notice",
             "idx_users_email_deleted",
             "idx_users_enabled_locked_deleted",
@@ -232,7 +259,7 @@ class FlywayBaselineIntegrationTest {
                     )
             );
             assertEquals(
-                    27,
+                    82,
                     jdbc.queryForObject(
                             "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                             Integer.class,
@@ -267,16 +294,33 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("16", current.getVersion().getVersion());
+        assertEquals("28", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                16,
+                28,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28') AND success = true",
                         Integer.class
                 )
         );
+    }
+
+    /** Regras da V21 que o schema gerado pelo Hibernate nos demais testes nao tem. */
+    private void assertGoalConstraints(JdbcTemplate jdbc) {
+        assertEquals(5, jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = 'public' AND delete_rule = 'CASCADE' "
+                        + "AND (constraint_name LIKE 'fk_goals_%' OR constraint_name LIKE 'fk_goal_%')",
+                Integer.class));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM pg_indexes WHERE indexname = 'uk_goals_emergency_reserve' "
+                        + "AND indexdef LIKE 'CREATE UNIQUE INDEX%WHERE emergency_reserve'",
+                Integer.class));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.check_constraints "
+                        + "WHERE constraint_schema = 'public' AND constraint_name = 'ck_goals_type'",
+                Integer.class));
     }
 
     private void assertJpaRecognizesAllEntities(ConfigurableApplicationContext context) {
@@ -289,6 +333,13 @@ class FlywayBaselineIntegrationTest {
         assertEquals(
                 Set.of(
                         "Users",
+                        "PlusTrial",
+                        "SalaryProfile",
+                        "SalaryReceipt",
+                        "SalaryEntry",
+                        "Goal",
+                        "GoalSettings",
+                        "GoalAlert",
                         "Accounts",
                         "Category",
                         "CreditCard",
@@ -301,7 +352,10 @@ class FlywayBaselineIntegrationTest {
                         "ClosedTestTester",
                         "AccountActionToken",
                         "BillingPurchase",
-                        "BillingEvent"
+                        "BillingEvent",
+                        "SupportTicket",
+                        "PushToken",
+                        "PushPreference"
                 ),
                 entityNames
         );
@@ -339,11 +393,18 @@ class FlywayBaselineIntegrationTest {
                         + "WHERE constraint_schema = 'public' AND constraint_name = 'fk_billing_purchases_user'",
                 String.class
         ));
+        assertEquals("CASCADE", jdbc.queryForObject(
+                "SELECT delete_rule FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = 'public' AND constraint_name = 'fk_plus_trials_user'",
+                String.class
+        ));
         assertEquals("fingerprint", jdbc.queryForObject(
                 "SELECT column_name FROM information_schema.key_column_usage "
                         + "WHERE constraint_schema = 'public' AND constraint_name = 'uq_billing_purchases_fingerprint'",
                 String.class
         ));
+
+        assertGoalConstraints(jdbc);
 
         Set<String> indexes = Set.copyOf(jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes "
@@ -421,7 +482,7 @@ class FlywayBaselineIntegrationTest {
                 )
         );
         assertEquals(
-                27,
+                82,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                         Integer.class,
@@ -507,6 +568,18 @@ class FlywayBaselineIntegrationTest {
                 "base_plan_id", "order_id", "official_state", "subscription", "active", "acknowledged", "starts_at",
                 "expires_at", "verified_at", "auto_renew", "linked_fingerprint", "superseded", "created_at"
         ));
+        columns.put("goals", Set.of("id", "user_id", "type", "category_id", "account_id", "name", "target_amount",
+                "target_date", "emergency_reserve", "sort_order", "created_at", "updated_at"));
+        columns.put("goal_settings", Set.of("user_id", "net_salary", "alerts_enabled"));
+        columns.put("salary_profiles", Set.of("user_id", "fixed_salary", "gross_salary", "dependents", "first_day", "pay_count",
+                "second_day", "first_day_type", "second_day_type", "advance_percent", "first_amount", "second_amount",
+                "launch_account_id", "updated_at"));
+        columns.put("salary_entries", Set.of("id", "user_id", "reference_month", "part", "transaction_id"));
+        columns.put("salary_deductions", Set.of("user_id", "position", "name", "amount"));
+        columns.put("salary_receipts", Set.of("id", "user_id", "reference_month", "part", "expected_amount",
+                "received_amount"));
+        columns.put("goal_alerts", Set.of("goal_id", "month", "threshold"));
+        columns.put("plus_trials", Set.of("user_id", "started_at", "expires_at", "extended_at"));
         columns.put("billing_events", Set.of(
                 "id", "fingerprint", "type", "received_at", "processed_at", "status", "error_code"
         ));
@@ -557,6 +630,8 @@ class FlywayBaselineIntegrationTest {
                 "current_balance",
                 "enabled",
                 "initial_balance",
+                "is_main",
+                "sort_order",
                 "is_default",
                 "plan_restricted",
                 "created_at",
@@ -591,6 +666,7 @@ class FlywayBaselineIntegrationTest {
                 "best_day",
                 "close_day",
                 "current_limit",
+                "sort_order",
                 "enabled",
                 "plan_restricted",
                 "total_limit",
@@ -610,7 +686,7 @@ class FlywayBaselineIntegrationTest {
                 "avg_km_per_liter_gasoline",
                 "current_odometer",
                 "initial_odometer",
-                "tank_capacity",
+                "default_account_id", "default_card_id", "tank_capacity",
                 "plan_restricted",
                 "year",
                 "created_at",
@@ -742,6 +818,12 @@ class FlywayBaselineIntegrationTest {
         ));
         columns.put("internal_notices", Set.of("id", "recipient_id", "type", "title", "body", "created_at"));
         columns.put("internal_notice_reads", Set.of("user_id", "notice_id"));
+        columns.put("support_tickets", Set.of(
+                "id", "number", "user_id", "type", "title", "description", "screen", "app_version",
+                "environment", "platform", "status", "response", "created_at", "responded_at", "attachment_count"
+        ));
+        columns.put("push_tokens", Set.of("id", "user_id", "token", "platform", "created_at", "last_seen_at"));
+        columns.put("push_preferences", Set.of("user_id", "promotions", "support_replies", "last_promotion_on"));
         return Map.copyOf(columns);
     }
 }
