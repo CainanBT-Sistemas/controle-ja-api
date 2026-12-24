@@ -88,7 +88,7 @@ class SalaryControllerTest extends BaseTest {
     private static Map<String, Object> twice(String accountId) {
         Map<String, Object> body = new HashMap<>(fixed(5000, List.of()));
         body.put("payment", Map.of("count", 2, "advancePercent", 40,
-                "first", 31, "second", 5));
+                "first", Map.of("type", "FIXED", "day", 31), "second", Map.of("type", "BUSINESS", "day", 5)));
         if (accountId != null) {
             body.put("launchAccountId", accountId);
         }

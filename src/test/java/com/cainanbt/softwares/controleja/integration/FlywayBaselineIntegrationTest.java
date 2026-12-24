@@ -294,13 +294,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("26", current.getVersion().getVersion());
+        assertEquals("27", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                26,
+                27,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27') AND success = true",
                         Integer.class
                 )
         );
@@ -572,7 +572,7 @@ class FlywayBaselineIntegrationTest {
                 "target_date", "emergency_reserve", "sort_order", "created_at", "updated_at"));
         columns.put("goal_settings", Set.of("user_id", "net_salary", "alerts_enabled"));
         columns.put("salary_profiles", Set.of("user_id", "fixed_salary", "gross_salary", "dependents", "first_day", "pay_count",
-                "second_day", "advance_percent", "first_amount", "second_amount",
+                "second_day", "first_day_type", "second_day_type", "advance_percent", "first_amount", "second_amount",
                 "launch_account_id", "updated_at"));
         columns.put("salary_entries", Set.of("id", "user_id", "reference_month", "part", "transaction_id"));
         columns.put("salary_deductions", Set.of("user_id", "position", "name", "amount"));

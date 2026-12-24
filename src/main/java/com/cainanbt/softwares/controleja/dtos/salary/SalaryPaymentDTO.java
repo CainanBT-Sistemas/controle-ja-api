@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.dtos.salary;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -14,10 +15,8 @@ import java.math.BigDecimal;
 public record SalaryPaymentDTO(
         @Min(value = 1, message = "Informe uma ou duas vezes")
         @Max(value = 2, message = "Informe uma ou duas vezes") int count,
-        @Min(value = 1, message = "Informe um dia de 1 a 31")
-        @Max(value = 31, message = "Informe um dia de 1 a 31") Integer first,
-        @Min(value = 1, message = "Informe um dia de 1 a 31")
-        @Max(value = 31, message = "Informe um dia de 1 a 31") Integer second,
+        @Valid SalaryPayDayDTO first,
+        @Valid SalaryPayDayDTO second,
         @Min(value = 1, message = "O adiantamento vai de 1% a 99%")
         @Max(value = 99, message = "O adiantamento vai de 1% a 99%") Integer advancePercent,
         @Positive(message = "Informe o valor do adiantamento") @Digits(integer = 9, fraction = 2) BigDecimal firstAmount,

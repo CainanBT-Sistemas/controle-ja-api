@@ -2,7 +2,9 @@ package com.cainanbt.softwares.controleja.services.salary;
 
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryDTO;
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryDeductionDTO;
+import com.cainanbt.softwares.controleja.dtos.salary.SalaryPayDayDTO;
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryPaymentDTO;
+import com.cainanbt.softwares.controleja.enums.PayDayType;
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryResponseDTO;
 import com.cainanbt.softwares.controleja.entities.GoalSettings;
 import com.cainanbt.softwares.controleja.entities.SalaryDeduction;
@@ -180,18 +182,28 @@ public class SalaryService {
 
     private static void payment(SalaryProfile profile, SalaryPaymentDTO payment) {
         int count = payment == null ? 1 : payment.count();
-        Integer first = payment == null ? null : payment.first();
-        Integer second = count == 2 ? payment.second() : null;
+        SalaryPayDayDTO first = payment == null ? null : payment.first();
+        SalaryPayDayDTO second = count == 2 ? payment.second() : null;
         boolean amounts = count == 2 && payment.firstAmount() != null && payment.secondAmount() != null;
         if (count == 2 && !amounts && payment.advancePercent() == null) {
             throw new BadRequestException("Erro", "Informe a divisão do pagamento.");
         }
+        checkDay(first);
+        checkDay(second);
         profile.setPayCount(count);
-        profile.setFirstDay(first);
-        profile.setSecondDay(second);
+        profile.setFirstDayType(first == null ? null : first.type());
+        profile.setFirstDay(first == null ? null : first.day());
+        profile.setSecondDayType(second == null ? null : second.type());
+        profile.setSecondDay(second == null ? null : second.day());
         profile.setAdvancePercent(count == 2 && !amounts ? payment.advancePercent() : null);
         profile.setFirstAmount(amounts ? payment.firstAmount() : null);
         profile.setSecondAmount(amounts ? payment.secondAmount() : null);
+    }
+
+    private static void checkDay(SalaryPayDayDTO day) {
+        if (day != null && day.type() == PayDayType.BUSINESS && day.day() > 23) {
+            throw new BadRequestException("Erro", "Informe um dia útil de 1 a 23.");
+        }
     }
 
     /** Uma parte e o liquido; em duas, o adiantamento sai do bruto e o restante fecha o liquido. */
@@ -212,9 +224,13 @@ public class SalaryService {
     }
 
     private static LocalDate date(SalaryProfile profile, YearMonth month, int part) {
+        PayDayType type = part == 1 ? profile.getFirstDayType() : profile.getSecondDayType();
         Integer day = part == 1 ? profile.getFirstDay() : profile.getSecondDay();
-        // A data e a que o usuario escolheu; em mes mais curto, o ultimo dia.
-        return day == null ? null : month.atDay(Math.min(day, month.lengthOfMonth()));
+        if (type == null || day == null) {
+            return null;
+        }
+        return type == PayDayType.BUSINESS ? BusinessDays.nthBusinessDay(month, day)
+                : BusinessDays.fixedDay(month, day);
     }
 
     private static String label(SalaryProfile profile, int part) {
@@ -318,8 +334,10 @@ public class SalaryService {
             return null;
         }
         return new SalaryPaymentDTO(profile.getPayCount(),
-                profile.getFirstDay(),
-                profile.getSecondDay(),
+                profile.getFirstDay() == null ? null
+                        : new SalaryPayDayDTO(profile.getFirstDayType(), profile.getFirstDay()),
+                profile.getSecondDay() == null ? null
+                        : new SalaryPayDayDTO(profile.getSecondDayType(), profile.getSecondDay()),
                 profile.getAdvancePercent(), profile.getFirstAmount(), profile.getSecondAmount());
     }
 
