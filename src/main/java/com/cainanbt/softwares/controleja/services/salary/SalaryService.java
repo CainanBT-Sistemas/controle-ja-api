@@ -2,9 +2,7 @@ package com.cainanbt.softwares.controleja.services.salary;
 
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryDTO;
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryDeductionDTO;
-import com.cainanbt.softwares.controleja.dtos.salary.SalaryPayDayDTO;
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryPaymentDTO;
-import com.cainanbt.softwares.controleja.enums.PayDayType;
 import com.cainanbt.softwares.controleja.dtos.salary.SalaryResponseDTO;
 import com.cainanbt.softwares.controleja.entities.GoalSettings;
 import com.cainanbt.softwares.controleja.entities.SalaryDeduction;
@@ -12,7 +10,6 @@ import com.cainanbt.softwares.controleja.entities.SalaryProfile;
 import com.cainanbt.softwares.controleja.entities.SalaryReceipt;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.exceptions.models.BadRequestException;
-import com.cainanbt.softwares.controleja.exceptions.models.ForbiddenException;
 import com.cainanbt.softwares.controleja.repositories.GoalSettingsRepository;
 import com.cainanbt.softwares.controleja.repositories.SalaryProfileRepository;
 import com.cainanbt.softwares.controleja.repositories.SalaryReceiptRepository;
@@ -35,8 +32,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Cadastro do salario e calculo do liquido, gratis para todos. Historico, comparacao com o que caiu
- * e aviso de Imposto de Renda sao do Plus.
+ * Cadastro do salario, calculo do liquido, conferencia e historico sao gratis; so o aviso de
+ * Imposto de Renda e do Plus.
  */
 @Service
 @RequiredArgsConstructor
@@ -129,9 +126,6 @@ public class SalaryService {
 
     public SalaryResponseDTO confirm(String month, int part, BigDecimal received) {
         Users user = currentUser();
-        if (!isPlus(user)) {
-            throw new ForbiddenException("Recurso do Plus", "O histórico do salário faz parte do plano Plus.");
-        }
         SalaryProfile profile = profiles.findById(user.getId())
                 .filter(SalaryProfile::isFixedSalary)
                 .orElseThrow(() -> new BadRequestException("Erro", "Cadastre o salário antes."));
@@ -186,28 +180,18 @@ public class SalaryService {
 
     private static void payment(SalaryProfile profile, SalaryPaymentDTO payment) {
         int count = payment == null ? 1 : payment.count();
-        SalaryPayDayDTO first = payment == null ? null : payment.first();
-        SalaryPayDayDTO second = count == 2 ? payment.second() : null;
+        Integer first = payment == null ? null : payment.first();
+        Integer second = count == 2 ? payment.second() : null;
         boolean amounts = count == 2 && payment.firstAmount() != null && payment.secondAmount() != null;
         if (count == 2 && !amounts && payment.advancePercent() == null) {
             throw new BadRequestException("Erro", "Informe a divisão do pagamento.");
         }
-        checkDay(first);
-        checkDay(second);
         profile.setPayCount(count);
-        profile.setFirstDayType(first == null ? null : first.type());
-        profile.setFirstDay(first == null ? null : first.day());
-        profile.setSecondDayType(second == null ? null : second.type());
-        profile.setSecondDay(second == null ? null : second.day());
+        profile.setFirstDay(first);
+        profile.setSecondDay(second);
         profile.setAdvancePercent(count == 2 && !amounts ? payment.advancePercent() : null);
         profile.setFirstAmount(amounts ? payment.firstAmount() : null);
         profile.setSecondAmount(amounts ? payment.secondAmount() : null);
-    }
-
-    private static void checkDay(SalaryPayDayDTO day) {
-        if (day != null && day.type() == PayDayType.BUSINESS && day.day() > 23) {
-            throw new BadRequestException("Erro", "Informe um dia útil de 1 a 23.");
-        }
     }
 
     /** Uma parte e o liquido; em duas, o adiantamento sai do bruto e o restante fecha o liquido. */
@@ -228,13 +212,9 @@ public class SalaryService {
     }
 
     private static LocalDate date(SalaryProfile profile, YearMonth month, int part) {
-        PayDayType type = part == 1 ? profile.getFirstDayType() : profile.getSecondDayType();
         Integer day = part == 1 ? profile.getFirstDay() : profile.getSecondDay();
-        if (type == null || day == null) {
-            return null;
-        }
-        return type == PayDayType.BUSINESS ? BusinessDays.nthBusinessDay(month, day)
-                : BusinessDays.fixedDay(month, day);
+        // A data e a que o usuario escolheu; em mes mais curto, o ultimo dia.
+        return day == null ? null : month.atDay(Math.min(day, month.lengthOfMonth()));
     }
 
     private static String label(SalaryProfile profile, int part) {
@@ -313,18 +293,20 @@ public class SalaryService {
         SalaryResponseDTO.Breakdown breakdown = profile.isFixedSalary() ? breakdown(profile) : null;
         SalaryResponseDTO.TaxNotice notice = null;
         List<SalaryResponseDTO.Receipt> history = List.of();
-        if (plus && profile.isFixedSalary()) {
-            TaxTables.Filing filing = tables.filing();
-            BigDecimal annual = profile.getGrossSalary().multiply(BigDecimal.valueOf(12));
-            notice = new SalaryResponseDTO.TaxNotice(annual.compareTo(filing.limit()) > 0, annual,
-                    filing.limit(), filing.year());
+        if (profile.isFixedSalary()) {
             history = receipts.findTop24ByUserIdOrderByMonthDescPartDesc(user.getId()).stream()
                     .map(item -> new SalaryResponseDTO.Receipt(item.getMonth(), item.getPart(), item.getExpected(),
                             item.getReceived()))
                     .toList();
         }
+        if (plus && profile.isFixedSalary()) {
+            TaxTables.Filing filing = tables.filing();
+            BigDecimal annual = profile.getGrossSalary().multiply(BigDecimal.valueOf(12));
+            notice = new SalaryResponseDTO.TaxNotice(annual.compareTo(filing.limit()) > 0, annual,
+                    filing.limit(), filing.year());
+        }
         List<SalaryResponseDTO.Part> parts = breakdown == null ? List.of() : parts(profile, breakdown, today());
-        List<SalaryResponseDTO.Occurrence> occurrences = plus && breakdown != null
+        List<SalaryResponseDTO.Occurrence> occurrences = breakdown != null
                 ? occurrences(user, profile, breakdown) : List.of();
         return new SalaryResponseDTO(true, profile.isFixedSalary(), profile.getGrossSalary(),
                 profile.getDependents(), deductions, paymentDTO(profile), profile.getLaunchAccountId(), breakdown,
@@ -336,10 +318,8 @@ public class SalaryService {
             return null;
         }
         return new SalaryPaymentDTO(profile.getPayCount(),
-                profile.getFirstDay() == null ? null
-                        : new SalaryPayDayDTO(profile.getFirstDayType(), profile.getFirstDay()),
-                profile.getSecondDay() == null ? null
-                        : new SalaryPayDayDTO(profile.getSecondDayType(), profile.getSecondDay()),
+                profile.getFirstDay(),
+                profile.getSecondDay(),
                 profile.getAdvancePercent(), profile.getFirstAmount(), profile.getSecondAmount());
     }
 

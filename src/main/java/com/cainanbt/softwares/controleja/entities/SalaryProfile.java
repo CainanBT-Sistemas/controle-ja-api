@@ -4,8 +4,6 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
@@ -14,7 +12,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import com.cainanbt.softwares.controleja.enums.PayDayType;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,14 +35,8 @@ public class SalaryProfile {
     private int dependents;
     @Column(name = "pay_count", nullable = false)
     private int payCount = 1;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "first_day_type", length = 8)
-    private PayDayType firstDayType;
     @Column(name = "first_day")
     private Integer firstDay;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "second_day_type", length = 8)
-    private PayDayType secondDayType;
     @Column(name = "second_day")
     private Integer secondDay;
     @Column(name = "advance_percent")

@@ -88,7 +88,7 @@ class SalaryControllerTest extends BaseTest {
     private static Map<String, Object> twice(String accountId) {
         Map<String, Object> body = new HashMap<>(fixed(5000, List.of()));
         body.put("payment", Map.of("count", 2, "advancePercent", 40,
-                "first", Map.of("type", "FIXED", "day", 31), "second", Map.of("type", "BUSINESS", "day", 5)));
+                "first", 31, "second", 5));
         if (accountId != null) {
             body.put("launchAccountId", accountId);
         }
@@ -133,7 +133,6 @@ class SalaryControllerTest extends BaseTest {
 
     @Test
     void confirmingPaysTheLaunchedIncomeWithoutDuplicating() {
-        jdbc.update("update users set plan = 'PLUS' where email = ?", email);
         String account = account();
         save(twice(account)).statusCode(200);
         int launched = pending();
@@ -162,10 +161,12 @@ class SalaryControllerTest extends BaseTest {
     }
 
     @Test
-    void historyAndTaxNoticeAreOnlyForPlus() {
+    void historyIsFreeAndTaxNoticeIsOnlyForPlus() {
         save(fixed(6000, List.of())).statusCode(200);
         String month = YearMonth.now().minusMonths(1).toString();
-        auth().body(Map.of("received", 4900)).put("/salary/receipts/" + month + "/1").then().statusCode(403);
+        auth().body(Map.of("received", 4900)).put("/salary/receipts/" + month + "/1").then().statusCode(200)
+                .body("receipts", hasSize(1))
+                .body("taxNotice", nullValue());
 
         jdbc.update("update users set plan = 'PLUS' where email = ?", email);
         auth().body(Map.of("received", 4900)).put("/salary/receipts/" + month + "/1").then().statusCode(200)
