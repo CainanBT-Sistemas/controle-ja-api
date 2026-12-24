@@ -30,7 +30,10 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -258,15 +261,21 @@ public class SalaryService {
                                                            SalaryResponseDTO.Breakdown breakdown) {
         List<BigDecimal> amounts = amounts(profile, breakdown);
         List<SalaryResponseDTO.Occurrence> occurrences = new ArrayList<>();
+        List<SalaryLauncher.Paid> paid = launcher.paid(user);
         for (YearMonth month : currentAndNext()) {
             for (int part = 1; part <= amounts.size(); part++) {
                 LocalDate date = date(profile, month, part);
                 if (date == null) {
                     continue;
                 }
-                BigDecimal received = receipts
-                        .findByUserIdAndMonthAndPart(user.getId(), month.toString(), part)
-                        .map(SalaryReceipt::getReceived).orElse(null);
+                int number = part;
+                BigDecimal received = paid.stream()
+                        .filter(item -> item.month().equals(month.toString()) && item.part() == number)
+                        .map(SalaryLauncher.Paid::received)
+                        .findFirst()
+                        .orElseGet(() -> receipts
+                                .findByUserIdAndMonthAndPart(user.getId(), month.toString(), number)
+                                .map(SalaryReceipt::getReceived).orElse(null));
                 occurrences.add(new SalaryResponseDTO.Occurrence(month.toString(), part, date,
                         amounts.get(part - 1), received, launcher.isPaid(user, month.toString(), part)));
             }
@@ -310,10 +319,7 @@ public class SalaryService {
         SalaryResponseDTO.TaxNotice notice = null;
         List<SalaryResponseDTO.Receipt> history = List.of();
         if (profile.isFixedSalary()) {
-            history = receipts.findTop24ByUserIdOrderByMonthDescPartDesc(user.getId()).stream()
-                    .map(item -> new SalaryResponseDTO.Receipt(item.getMonth(), item.getPart(), item.getExpected(),
-                            item.getReceived()))
-                    .toList();
+            history = history(user);
         }
         if (plus && profile.isFixedSalary()) {
             TaxTables.Filing filing = tables.filing();
@@ -327,6 +333,21 @@ public class SalaryService {
         return new SalaryResponseDTO(true, profile.isFixedSalary(), profile.getGrossSalary(),
                 profile.getDependents(), deductions, paymentDTO(profile), profile.getLaunchAccountId(), breakdown,
                 parts, occurrences, plus, notice, history);
+    }
+
+    /** O valor da transacao paga vale mais que o conferido antes, para o historico nao ficar para tras. */
+    private List<SalaryResponseDTO.Receipt> history(Users user) {
+        Map<String, SalaryResponseDTO.Receipt> history = new TreeMap<>(Comparator.reverseOrder());
+        receipts.findTop24ByUserIdOrderByMonthDescPartDesc(user.getId())
+                .forEach(item -> history.put(item.getMonth() + "-" + item.getPart(), new SalaryResponseDTO.Receipt(
+                        item.getMonth(), item.getPart(), item.getExpected(), item.getReceived())));
+        launcher.paid(user).forEach(item -> {
+            String key = item.month() + "-" + item.part();
+            SalaryResponseDTO.Receipt saved = history.get(key);
+            history.put(key, new SalaryResponseDTO.Receipt(item.month(), item.part(),
+                    saved == null ? item.expected() : saved.expected(), item.received()));
+        });
+        return history.values().stream().limit(24).toList();
     }
 
     private static SalaryPaymentDTO paymentDTO(SalaryProfile profile) {

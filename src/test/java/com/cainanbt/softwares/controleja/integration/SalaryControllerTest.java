@@ -151,6 +151,23 @@ class SalaryControllerTest extends BaseTest {
     }
 
     @Test
+    void receivingFromTheStatementAlsoFillsTheHistory() {
+        save(twice(account())).statusCode(200);
+        Map<String, Object> entry = jdbc.queryForMap("select reference_month, part, transaction_id from salary_entries "
+                + "where user_id = (select id from users where email = ?) order by reference_month, part limit 1", email);
+        jdbc.update("update transactions set paid = true, amount = 900 where id = ?", entry.get("transaction_id"));
+
+        auth().get("/salary").then().statusCode(200)
+                .body("receipts", hasSize(1))
+                .body("receipts[0].month", is(entry.get("reference_month")))
+                .body("receipts[0].received", is(900.0f))
+                .body("occurrences.find { it.received != null }.received", is(900.0f));
+
+        jdbc.update("update transactions set paid = false where id = ?", entry.get("transaction_id"));
+        auth().get("/salary").then().body("receipts", hasSize(0));
+    }
+
+    @Test
     void launchNeedsPayDaysAndAValidSplit() {
         Map<String, Object> noDay = new HashMap<>(fixed(3000, List.of()));
         noDay.put("launchAccountId", account());

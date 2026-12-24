@@ -14,6 +14,7 @@ import com.cainanbt.softwares.controleja.repositories.SalaryEntryRepository;
 import com.cainanbt.softwares.controleja.repositories.TransactionRepository;
 import com.cainanbt.softwares.controleja.services.AccountsService;
 import com.cainanbt.softwares.controleja.services.TransactionService;
+import com.cainanbt.softwares.controleja.services.transactions.TransactionComposition;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
 import com.cainanbt.softwares.controleja.utils.ID;
 import lombok.RequiredArgsConstructor;
@@ -90,6 +91,20 @@ class SalaryLauncher {
 
     boolean isPaid(Users user, String month, int part) {
         return transaction(user, month, part).map(item -> Boolean.TRUE.equals(item.getPaid())).orElse(false);
+    }
+
+    record Paid(String month, int part, BigDecimal expected, BigDecimal received) {
+    }
+
+    /** Receitas do salario ja pagas, por qualquer tela. */
+    List<Paid> paid(Users user) {
+        return entries.findByUserId(user.getId()).stream()
+                .flatMap(entry -> transaction(user, entry.getMonth(), entry.getPart())
+                        .filter(item -> Boolean.TRUE.equals(item.getPaid()))
+                        .map(item -> new Paid(entry.getMonth(), entry.getPart(), TransactionComposition.base(item),
+                                item.getAmount()))
+                        .stream())
+                .toList();
     }
 
     /** Marca a receita prevista como recebida com o valor informado, sem criar outra. */
