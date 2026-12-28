@@ -153,6 +153,7 @@ public class ItemReceiptService {
         }
         if(amount.signum()>0) {
             if(account==null || date==null) fail("Informe a conta e a data do recebimento.");
+            if(account.getType()==AccountType.SAVINGS) fail(com.cainanbt.softwares.controleja.utils.ConstsMessages.SAVINGS_ONLY_TRANSFER);
             Category category=owner.getType()==TransactionType.RECEITA?owner.getCategory():reimbursementCategory(owner.getUser());
             movement=Transactions.builder().id(UUID.randomUUID()).user(owner.getUser()).name("Recebimento · "+owner.getName())
                 .description("").type(TransactionType.RECEITA).amount(amount).date(date).paid(true).fixed(false).enabled(true)

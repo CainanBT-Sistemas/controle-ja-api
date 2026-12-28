@@ -201,6 +201,29 @@ public class CategoryServiceImpl implements CategoryService {
         );
     }
 
+    @Override
+    @Transactional
+    public Category ensureYieldCategory(Users user) {
+        return repository.findAllByUserIdAndNameAndDeletedAtIsNull(user.getId(), "Rendimentos")
+                .stream()
+                .filter(category -> TransactionType.RECEITA.name().equals(category.getCategoryType())
+                        && Boolean.TRUE.equals(category.getEnabled())
+                        && !Boolean.TRUE.equals(category.getPlanRestricted()))
+                .findFirst()
+                .orElseGet(() -> repository.save(Category.builder()
+                        .id(ID.generate())
+                        .name("Rendimentos")
+                        .categoryType(TransactionType.RECEITA.name())
+                        .enabled(true)
+                        .isDefault(true)
+                        .isSubCategory(false)
+                        .icon("trending_up")
+                        .color("#2979FF")
+                        .user(user)
+                        .createdAt(DateUtils.getEpochNow())
+                        .build()));
+    }
+
     private Category findOrCreateDefaultCategory(
             Users user,
             String name,

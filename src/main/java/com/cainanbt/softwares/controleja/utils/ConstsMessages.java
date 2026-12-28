@@ -80,4 +80,12 @@ public class ConstsMessages {
     public static final String UPDATE_SUCCESS = "Registro atualizado com sucesso.";
     public static final String PASSWORD_CHANGED_SUCCESS = "Senha alterada com sucesso.";
     public static final String BALANCE_ADJUSTMENT_SUCCESS = "Reajuste de saldo concluido com sucesso";
+
+    public static final String SAVINGS_ONLY_TRANSFER =
+            "Poupança só movimenta por transferência, rendimento ou ajuste de saldo.";
+    public static final String SAVINGS_SALARY_BLOCKED =
+            SAVINGS_ONLY_TRANSFER + " Troque a conta que recebe o salário.";
+    public static final String NOT_SAVINGS_ACCOUNT = "Esta operação é exclusiva de contas poupança.";
+    public static final String YIELD_MUST_BE_POSITIVE =
+            "O rendimento precisa aumentar o saldo. Se o saldo diminuiu, use o ajuste de saldo.";
 }

@@ -5,6 +5,8 @@ import com.cainanbt.softwares.controleja.dtos.ItemOrderDTO;
 import com.cainanbt.softwares.controleja.dtos.AccountDTO;
 import com.cainanbt.softwares.controleja.dtos.BalanceAdjustmentDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.AccountResponseDTO;
+import com.cainanbt.softwares.controleja.dtos.SavingsBalanceDTO;
+import com.cainanbt.softwares.controleja.dtos.responses.SavingsBalancePreviewDTO;
 import com.cainanbt.softwares.controleja.services.AccountsService;
 import com.cainanbt.softwares.controleja.services.TransactionService;
 import com.cainanbt.softwares.controleja.utils.ConstsMessages;
@@ -17,8 +19,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +97,27 @@ public class AccountsController {
     @PutMapping("/{id}/adjust")
     public ResponseEntity<Map<String, String>> adjustBalance(@PathVariable UUID id, @RequestBody @Valid BalanceAdjustmentDTO dto) {
         transactionService.adjustBalance(id, dto.getNewBalance());
+        Map<String, String> response = new HashMap<>();
+        response.put("message", ConstsMessages.BALANCE_ADJUSTMENT_SUCCESS);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Mostra o efeito de um novo saldo da poupança antes de gravar.
+     */
+    @GetMapping("/{id}/savings-balance/preview")
+    public ResponseEntity<SavingsBalancePreviewDTO> previewSavingsBalance(@PathVariable UUID id,
+                                                                          @RequestParam BigDecimal newBalance) {
+        return ResponseEntity.ok(transactionService.previewSavingsBalance(id, newBalance));
+    }
+
+    /**
+     * Registra o novo saldo da poupança como rendimento ou ajuste.
+     */
+    @PostMapping("/{id}/savings-balance")
+    public ResponseEntity<Map<String, String>> updateSavingsBalance(@PathVariable UUID id,
+                                                                    @RequestBody @Valid SavingsBalanceDTO dto) {
+        transactionService.updateSavingsBalance(id, dto.newBalance(), dto.kind());
         Map<String, String> response = new HashMap<>();
         response.put("message", ConstsMessages.BALANCE_ADJUSTMENT_SUCCESS);
         return ResponseEntity.ok(response);

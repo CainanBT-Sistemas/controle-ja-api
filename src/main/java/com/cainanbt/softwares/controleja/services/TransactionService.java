@@ -33,6 +33,12 @@ public interface TransactionService {
 
     void adjustBalance(UUID accountId, BigDecimal newBalance);
 
+    com.cainanbt.softwares.controleja.dtos.responses.SavingsBalancePreviewDTO previewSavingsBalance(
+            UUID accountId, BigDecimal newBalance);
+
+    void updateSavingsBalance(UUID accountId, BigDecimal newBalance,
+                              com.cainanbt.softwares.controleja.dtos.SavingsBalanceDTO.Kind kind);
+
     void generateProjectionsByRuleId(UUID ruleId, UUID userId, LocalDate limitDate);
 
     List<TransactionResponseDTO> listLastTransactionsDTO(Long start, Long end);

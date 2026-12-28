@@ -80,6 +80,13 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
             "ORDER BY t.date ASC")
     List<ChartDataDTO> getEvolutionRawDataByCategory(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end, @Param("categoryId") UUID categoryId);
 
+    /** Data do último rendimento ou reajuste da conta. */
+    @Query("SELECT MAX(t.date) FROM Transactions t JOIN t.category c WHERE t.account.id = :accountId "
+            + "AND t.deletedAt IS NULL AND t.paid = true AND t.date <= :now "
+            + "AND (t.name = 'Rendimento da poupança' OR c.name = 'Rendimentos' "
+            + "OR c.name = 'Reajuste de Saldo' OR c.categoryType = 'REAJUSTE_SALDO')")
+    Long findLastBalanceUpdateDate(@Param("accountId") UUID accountId, @Param("now") Long now);
+
     @Query("SELECT t FROM Transactions t WHERE t.id = :id AND t.deletedAt IS NULL")
     Optional<Transactions> findByIdAndNotDeleted(@Param("id") UUID id);
 

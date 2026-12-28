@@ -15,6 +15,7 @@ import com.cainanbt.softwares.controleja.repositories.TransactionRepository;
 import com.cainanbt.softwares.controleja.services.AccountsService;
 import com.cainanbt.softwares.controleja.services.TransactionService;
 import com.cainanbt.softwares.controleja.services.transactions.TransactionComposition;
+import com.cainanbt.softwares.controleja.utils.ConstsMessages;
 import com.cainanbt.softwares.controleja.utils.DateUtils;
 import com.cainanbt.softwares.controleja.utils.ID;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +50,9 @@ class SalaryLauncher {
      */
     void sync(Users user, UUID accountId, List<Payment> payments, boolean update) {
         Accounts account = accountId == null ? null : account(user, accountId);
+        if (update && account != null) {
+            requireNotSavings(account);
+        }
         LocalDate today = LocalDate.now(DateUtils.zoneId);
         long todayStart = today.atStartOfDay(DateUtils.zoneId).toInstant().toEpochMilli();
         List<SalaryEntry> existing = entries.findByUserId(user.getId());
@@ -144,7 +148,14 @@ class SalaryLauncher {
                 .orElseThrow(() -> new BadRequestException("Erro", "Escolha a conta que recebe o salário."));
     }
 
+    private static void requireNotSavings(Accounts account) {
+        if (account.getType() == AccountType.SAVINGS) {
+            throw new BadRequestException("Erro", ConstsMessages.SAVINGS_SALARY_BLOCKED);
+        }
+    }
+
     private void create(Users user, Accounts account, Payment payment) {
+        requireNotSavings(account);
         TransactionDTO dto = new TransactionDTO();
         dto.setName(payment.name());
         dto.setType(TransactionType.RECEITA);
