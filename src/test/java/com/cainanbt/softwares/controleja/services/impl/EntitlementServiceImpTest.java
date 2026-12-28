@@ -5,6 +5,7 @@ import com.cainanbt.softwares.controleja.entities.ClosedTestTester;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.enums.EffectivePlan;
 import com.cainanbt.softwares.controleja.repositories.ClosedTestTesterRepository;
+import com.cainanbt.softwares.controleja.repositories.PlusTrialRepository;
 import com.cainanbt.softwares.controleja.services.entitlements.EntitlementReconciliationService;
 import com.cainanbt.softwares.controleja.services.billing.BillingRights;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class EntitlementServiceImpTest {
                         .profile(EffectivePlan.TESTER_PLUS)
                         .enabled(true)
                         .build()));
-        EntitlementServiceImp service = new EntitlementServiceImp(repository, reconciliationService, mock(BillingRights.class));
+        EntitlementServiceImp service = new EntitlementServiceImp(repository, reconciliationService, mock(BillingRights.class), mock(PlusTrialRepository.class));
         Users user = Users.builder()
                 .email("TESTER@controleja.local")
                 .plan(EffectivePlan.FREE)
@@ -62,7 +63,7 @@ class EntitlementServiceImpTest {
         EntitlementServiceImp service = new EntitlementServiceImp(
                 repository,
                 mock(EntitlementReconciliationService.class),
-                mock(BillingRights.class)
+                mock(BillingRights.class), mock(PlusTrialRepository.class)
         );
         Users user = Users.builder()
                 .email("tester@controleja.local")
@@ -130,7 +131,7 @@ class EntitlementServiceImpTest {
         EntitlementServiceImp service = new EntitlementServiceImp(
                 repository,
                 mock(EntitlementReconciliationService.class),
-                mock(BillingRights.class)
+                mock(BillingRights.class), mock(PlusTrialRepository.class)
         );
         Users user = Users.builder()
                 .email("common@controleja.local")

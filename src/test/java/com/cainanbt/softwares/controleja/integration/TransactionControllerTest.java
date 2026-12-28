@@ -22,7 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TransactionControllerTest extends BaseTest {
 
-    @MockBean
+    @MockitoBean
     private AccountActionEmailSender accountActionEmailSender;
 
     @Autowired
@@ -1897,9 +1897,9 @@ public class TransactionControllerTest extends BaseTest {
                 ORDER BY i.year, i.month
                 """, cardAccount);
 
-        // compra + 12 projecoes mensais (limite de 1 ano), uma por fatura
-        assertEquals(13, items.size());
-        assertEquals(13, items.stream().map(item -> item.get("invoice_id")).distinct().count());
+        // compra + 13 projecoes mensais (ate o fim do mes +13), uma por fatura
+        assertEquals(14, items.size());
+        assertEquals(14, items.stream().map(item -> item.get("invoice_id")).distinct().count());
         for (Map<String, Object> item : items) {
             assertEquals("Assinatura", item.get("name"));
             assertEquals(true, item.get("fixed"));

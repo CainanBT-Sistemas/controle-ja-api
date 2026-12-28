@@ -2,7 +2,8 @@ package com.cainanbt.softwares.controleja.configs;
 
 import com.cainanbt.softwares.controleja.exceptions.models.ApiErrorResponse;
 import com.cainanbt.softwares.controleja.utils.ConstsMessages;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +17,7 @@ public final class SecurityErrorResponseWriter {
 
     public static final String UNAUTHORIZED_MESSAGE = "Token inválido ou expirado.";
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private SecurityErrorResponseWriter() {
     }
@@ -27,6 +28,10 @@ public final class SecurityErrorResponseWriter {
 
     public static void writeForbidden(HttpServletRequest request, HttpServletResponse response) throws IOException {
         write(request, response, HttpStatus.FORBIDDEN, "Forbidden", "Acesso negado.");
+    }
+
+    public static void writePayloadTooLarge(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        write(request, response, HttpStatus.CONTENT_TOO_LARGE, "Payload Too Large", "Requisição muito grande.");
     }
 
     public static void writeClosedTestForbidden(HttpServletRequest request, HttpServletResponse response) throws IOException {

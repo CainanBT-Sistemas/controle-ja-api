@@ -18,7 +18,6 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -36,7 +35,8 @@ import java.util.UUID;
 @Setter
 @ToString
 @SQLDelete(sql = "UPDATE credit_cards SET deleted_at = EXTRACT(EPOCH FROM NOW()) * 1000 WHERE id = ?")
-@Where(clause = "deleted_at IS NULL")
+// Sem @SQLRestriction: quem referencia um registro excluído precisa continuar carregando-o.
+// Consultas de registros ativos filtram deletedAt explicitamente.
 public class CreditCard {
     @Id
     private UUID id;
@@ -62,6 +62,8 @@ public class CreditCard {
     @ColumnDefault("false")
     @Column(name = "plan_restricted", nullable = false)
     private Boolean planRestricted = false;
+    @Column(name = "sort_order")
+    private Integer sortOrder;
     @Column(nullable = false)
     private Long createdAt;
     @Column(nullable = true)

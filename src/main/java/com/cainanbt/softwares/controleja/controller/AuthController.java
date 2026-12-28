@@ -4,6 +4,7 @@ import com.cainanbt.softwares.controleja.dtos.GoogleLoginDTO;
 import com.cainanbt.softwares.controleja.dtos.TokenLoginDTO;
 import com.cainanbt.softwares.controleja.dtos.UserLoginDTO;
 import com.cainanbt.softwares.controleja.services.AuthService;
+import com.cainanbt.softwares.controleja.services.auth.LoginAttemptGuard;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -18,8 +19,11 @@ public class AuthController {
 
     private final AuthService authService;
 
-    public AuthController(AuthService authService) {
+    private final LoginAttemptGuard loginAttemptGuard;
+
+    public AuthController(AuthService authService, LoginAttemptGuard loginAttemptGuard) {
         this.authService = authService;
+        this.loginAttemptGuard = loginAttemptGuard;
     }
 
     /**
@@ -27,7 +31,11 @@ public class AuthController {
      */
     @PostMapping
     public ResponseEntity<?> login(@RequestBody @Valid UserLoginDTO userLoginAdapter, HttpServletRequest request) {
-        return ResponseEntity.ok().body(authService.login(userLoginAdapter, request));
+        String email = userLoginAdapter.getEmail();
+        loginAttemptGuard.acquire(email, request.getRemoteAddr());
+        var response = authService.login(userLoginAdapter, request);
+        loginAttemptGuard.succeeded(email, request.getRemoteAddr());
+        return ResponseEntity.ok().body(response);
     }
 
     /**

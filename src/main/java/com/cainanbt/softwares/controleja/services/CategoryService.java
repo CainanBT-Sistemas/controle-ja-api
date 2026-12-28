@@ -63,4 +63,7 @@ public interface CategoryService {
      * Garante a categoria tecnica usada internamente pelo modulo veicular.
      */
     Category ensureVehicleEntryCategory(Users user, boolean refuel);
+
+    /** Categoria "Rendimentos" do usuário; recria se foi renomeada ou apagada. */
+    Category ensureYieldCategory(Users user);
 }

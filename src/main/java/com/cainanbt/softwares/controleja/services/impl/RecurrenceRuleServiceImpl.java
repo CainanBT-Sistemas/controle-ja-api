@@ -37,7 +37,7 @@ public class RecurrenceRuleServiceImpl implements RecurrenceRuleService {
     @Override
     @Transactional(readOnly = true)
     public Optional<RecurrenceRule> findById(UUID id) {
-        return repository.findById(id);
+        return repository.findById(id).filter(rule -> rule.getDeletedAt() == null);
     }
 
     /**

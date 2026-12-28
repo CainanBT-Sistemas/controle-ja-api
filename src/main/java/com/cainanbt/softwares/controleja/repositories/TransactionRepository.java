@@ -20,7 +20,7 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
     @Query("SELECT t FROM Transactions t WHERE t.user.id = :userId " +
             "AND t.account.type != com.cainanbt.softwares.controleja.enums.AccountType.CREDIT_CARD " +
             "AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
-            "ORDER BY t.date DESC, t.createdAt DESC")
+            "ORDER BY t.date DESC, t.createdAt DESC, t.id DESC")
     List<Transactions> findCashFlowTransactionsByMonth(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     @Query("""
@@ -80,6 +80,13 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
             "ORDER BY t.date ASC")
     List<ChartDataDTO> getEvolutionRawDataByCategory(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end, @Param("categoryId") UUID categoryId);
 
+    /** Data do último rendimento ou reajuste da conta. */
+    @Query("SELECT MAX(t.date) FROM Transactions t JOIN t.category c WHERE t.account.id = :accountId "
+            + "AND t.deletedAt IS NULL AND t.paid = true AND t.date <= :now "
+            + "AND (t.name = 'Rendimento da poupança' OR c.name = 'Rendimentos' "
+            + "OR c.name = 'Reajuste de Saldo' OR c.categoryType = 'REAJUSTE_SALDO')")
+    Long findLastBalanceUpdateDate(@Param("accountId") UUID accountId, @Param("now") Long now);
+
     @Query("SELECT t FROM Transactions t WHERE t.id = :id AND t.deletedAt IS NULL")
     Optional<Transactions> findByIdAndNotDeleted(@Param("id") UUID id);
 
@@ -88,10 +95,11 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
 
     @Query("SELECT t FROM Transactions t WHERE t.user.id = :userId " +
             "AND t.date BETWEEN :start AND :end AND t.deletedAt IS NULL " +
-            "ORDER BY t.date DESC, t.createdAt DESC")
+            "ORDER BY t.date DESC, t.createdAt DESC, t.id DESC")
     List<Transactions> findTransactionsByMonth(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
-    @Query("SELECT MAX(t.date) FROM Transactions t WHERE t.recurrenceRule.id = :ruleId AND t.deletedAt IS NULL")
+    // Nativa de proposito: conta tambem as excluidas, para o motor nao recriar o que o usuario apagou.
+    @Query(value = "SELECT MAX(date) FROM transactions WHERE recurrence_rule_id = :ruleId", nativeQuery = true)
     Long findMaxDateByRuleId(@Param("ruleId") UUID ruleId);
 
     @Query(value = "SELECT MAX(date) FROM transactions WHERE recurrence_rule_id = :ruleId", nativeQuery = true)

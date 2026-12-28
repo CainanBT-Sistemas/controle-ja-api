@@ -1,7 +1,8 @@
 package com.cainanbt.softwares.controleja.services.billing.google;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -139,7 +140,7 @@ public class GooglePlayGateway {
             JsonNode offer = line.path("productOfferDetails");
             boolean active = "PURCHASED".equals(state)
                     && !"CONSUMPTION_STATE_CONSUMED".equals(string(offer, "consumptionState"))
-                    && (!offer.hasNonNull("refundableQuantity") || offer.path("refundableQuantity").asInt() > 0)
+                    && (!offer.hasNonNull("refundableQuantity") || offer.path("refundableQuantity").asInt(0) > 0)
                     && !offer.hasNonNull("rentOfferDetails");
             return new PurchaseSnapshot(NO_ADS, null, string(result, "obfuscatedExternalAccountId"), state,
                     active, ACKNOWLEDGED.equals(string(result, "acknowledgementState")),
@@ -198,7 +199,7 @@ public class GooglePlayGateway {
         JsonNode response = send(HttpMethod.POST, OAUTH_URL, MediaType.APPLICATION_FORM_URLENCODED,
                 form, null, false, true);
         String token = string(response, "access_token");
-        long expiresIn = response.path("expires_in").asLong();
+        long expiresIn = response.path("expires_in").asLong(0);
         if (token == null || expiresIn <= 0 || expiresIn > 3600) {
             throw new GooglePlayFailure(false);
         }
@@ -233,7 +234,7 @@ public class GooglePlayGateway {
             var jwt = new SignedJWT(header.build(), claims);
             jwt.sign(new RSASSASigner(key));
             return jwt.serialize();
-        } catch (IOException | GeneralSecurityException | JOSEException | IllegalArgumentException exception) {
+        } catch (JacksonException | GeneralSecurityException | JOSEException | IllegalArgumentException exception) {
             throw new GooglePlayFailure(false);
         }
     }
@@ -266,7 +267,7 @@ public class GooglePlayGateway {
                 }
                 return result;
             }
-        } catch (IOException | IllegalArgumentException exception) {
+        } catch (IOException | JacksonException | IllegalArgumentException exception) {
             throw new GooglePlayFailure(false);
         }
     }
@@ -290,7 +291,7 @@ public class GooglePlayGateway {
 
     private static String string(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        return value.isTextual() && !value.textValue().isBlank() ? value.textValue() : null;
+        return value.isString() && !value.stringValue().isBlank() ? value.stringValue() : null;
     }
 
     private static String state(JsonNode node, String field) {

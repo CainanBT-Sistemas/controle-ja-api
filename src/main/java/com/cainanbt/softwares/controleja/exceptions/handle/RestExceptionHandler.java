@@ -8,6 +8,7 @@ import com.cainanbt.softwares.controleja.exceptions.models.EntityNotFoundExcepti
 import com.cainanbt.softwares.controleja.exceptions.models.ForbiddenException;
 import com.cainanbt.softwares.controleja.services.billing.BillingProblem;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -19,8 +20,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.io.IOException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -34,6 +40,16 @@ public class RestExceptionHandler {
     @ExceptionHandler(BillingProblem.class)
     public ResponseEntity<ApiErrorResponse> handleBilling(BillingProblem problem, HttpServletRequest request) {
         return build(problem.status(), problem.code(), problem.getMessage(), problem, request);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleUploadSize(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONTENT_TOO_LARGE, "Arquivo muito grande", "Cada imagem deve ter até 2 MB.", ex, request);
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    public ResponseEntity<ApiErrorResponse> handleMultipart(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Erro de Validação", "Envio de imagens inválido", ex, request);
     }
 
     /**
@@ -90,6 +106,12 @@ public class RestExceptionHandler {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handlerMessageNotReadableException(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        // O limite de corpo estoura durante a leitura do JSON; o status original prevalece.
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.springframework.web.server.ResponseStatusException status) {
+                return handleStatus(status, request);
+            }
+        }
         return build(HttpStatus.BAD_REQUEST, "Erro de Validação", "Corpo da requisicao invalido ou mal formatado", ex, request);
     }
 
@@ -113,6 +135,14 @@ public class RestExceptionHandler {
                 ex,
                 request
         );
+    }
+
+    /**
+     * Rota inexistente segue como 404 do container, sem cair no handler generico de erro interno.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public void handleNoResource(HttpServletResponse response) throws IOException {
+        response.sendError(HttpStatus.NOT_FOUND.value());
     }
 
     /**

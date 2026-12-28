@@ -1,6 +1,8 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.dtos.SavingsBalanceDTO;
 import com.cainanbt.softwares.controleja.dtos.TransactionDTO;
+import com.cainanbt.softwares.controleja.dtos.responses.SavingsBalancePreviewDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.TransactionResponseDTO;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Category;
@@ -52,6 +54,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.format.TextStyle;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -72,6 +75,8 @@ public class TransactionServiceImpl implements TransactionService {
     private static final Pattern INSTALLMENT_SUFFIX = Pattern.compile(".*\\((\\d+)/(\\d+)\\)$");
     private static final String STRUCTURAL_CONDITION_EDIT_BLOCKED =
             "A condição do lançamento não pode ser alterada em uma edição. Para trocar entre à vista, parcelado ou fixo, exclua este lançamento e crie outro.";
+
+    private static final BigDecimal MONTHLY_YIELD_LIMIT = new BigDecimal("0.02");
 
     private enum StructuralCondition {
         SINGLE,
@@ -98,6 +103,11 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional
     public Transactions createTransaction(TransactionDTO dto) {
+        return create(dto, false);
+    }
+
+    /** {@code balanceUpdate} é exclusivo de rendimento e reajuste: nunca vem de dado enviado pelo cliente. */
+    private Transactions create(TransactionDTO dto, boolean balanceUpdate) {
         Users user = SecurityContextUtils.getCurrentUser();
         TransactionComposition.validateType(dto.getType(), dto);
         if (Boolean.TRUE.equals(dto.getTrackItemReceipts()) && (!TransactionComposition.supports(dto.getType())
@@ -118,6 +128,9 @@ public class TransactionServiceImpl implements TransactionService {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.NO_PERMISSION_ACCOUNT);
         }
         entitlementGuard.requireAvailable(account);
+        if (!balanceUpdate && account.getType() == AccountType.SAVINGS && dto.getType() != TransactionType.TRANSFERENCIA) {
+            throw savingsBlocked();
+        }
 
         Category category;
         if (dto.getType() == TransactionType.TRANSFERENCIA) {
@@ -156,7 +169,7 @@ public class TransactionServiceImpl implements TransactionService {
         // CORREÇÃO: Roda na mesma thread. É tão rápido (5ms) que não vai travar o celular.
         // Como roda dentro da mesma transação, o banco enxerga a regra que acabou de ser criada!
         if (savedTransaction.getRecurrenceRule() != null && Boolean.TRUE.equals(dto.getIsFixed())) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(savedTransaction.getRecurrenceRule(), limiteProjecao);
         }
 
@@ -428,6 +441,9 @@ public class TransactionServiceImpl implements TransactionService {
             if (targetAccount.getType() == AccountType.CREDIT_CARD) {
                 throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Parcelamento comum não pode ser convertido para cartão de crédito neste fluxo.");
             }
+        }
+        for (Transactions tx : scoped) {
+            validateSavingsEdit(tx, targetAccount == null ? tx.getAccount() : targetAccount, dto.getType());
         }
         Category targetCategory = null;
         if (dto.getCategoryId() != null) {
@@ -2056,6 +2072,7 @@ public class TransactionServiceImpl implements TransactionService {
                 && scope == OperationScope.FROM_THIS_FORWARD
                 && changesRecurrenceSchedule(transaction, dto);
         Long recurrenceReferenceDate = transaction.getDate();
+        validateSavingsUpdate(transaction, dto, scope);
 
         Accounts oldAccount = transaction.getAccount();
         BigDecimal oldAmount = transaction.getAmount();
@@ -2191,15 +2208,50 @@ public class TransactionServiceImpl implements TransactionService {
 
         // 2. AGORA SIM GERA AS PROJEÇÕES (O banco já consegue enxergar a transação do passo 1)
         if (transformToFixed) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(transaction.getRecurrenceRule(), limiteProjecao);
         }
         if (shouldGenerateProjectionsForUpdatedRule && transaction.getRecurrenceRule() != null) {
-            LocalDate limiteProjecao = LocalDate.now(DateUtils.zoneId).plusYears(1);
+            LocalDate limiteProjecao = DateUtils.recurrenceProjectionLimit();
             generateProjectionsForRule(transaction.getRecurrenceRule(), limiteProjecao);
         }
 
         return transaction;
+    }
+
+    private void validateSavingsUpdate(Transactions transaction, TransactionDTO dto, OperationScope scope) {
+        Accounts target = transaction.getAccount();
+        if (dto.getAccountId() != null && !dto.getAccountId().equals(target.getId())) {
+            target = accountsService.findByIdOrThrow(dto.getAccountId());
+        }
+        validateSavingsEdit(transaction, target, dto.getType());
+
+        boolean recurring = transaction.getRecurrenceRule() != null;
+        boolean createsRule = !recurring && Boolean.TRUE.equals(dto.getIsFixed())
+                && !Boolean.TRUE.equals(transaction.getFixed()) && dto.getRecurrenceFrequency() != null;
+        boolean editsRule = recurring && scope == OperationScope.FROM_THIS_FORWARD
+                && !Boolean.FALSE.equals(dto.getIsFixed());
+        // a regra nova nasce na conta antiga do lançamento, mesmo que a edição troque a conta
+        if ((createsRule && transaction.getAccount().getType() == AccountType.SAVINGS)
+                || ((createsRule || editsRule) && target.getType() == AccountType.SAVINGS)) {
+            throw savingsBlocked();
+        }
+    }
+
+    /** Lançamento antigo da poupança continua editável, mas nada passa a entrar nela nem muda de tipo. */
+    private void validateSavingsEdit(Transactions current, Accounts target, TransactionType newType) {
+        if (target.getType() != AccountType.SAVINGS) {
+            return;
+        }
+        boolean moved = !target.getId().equals(current.getAccount().getId());
+        boolean typeChanged = newType != null && newType != current.getType();
+        if (moved || typeChanged) {
+            throw savingsBlocked();
+        }
+    }
+
+    private static BadRequestException savingsBlocked() {
+        return new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.SAVINGS_ONLY_TRANSFER);
     }
 
     private void validateCommonTransactionStructuralConditionUnchanged(Transactions transaction, TransactionDTO dto) {
@@ -2617,6 +2669,9 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional
     public void generateProjectionsForRule(RecurrenceRule rule, LocalDate limitDate) {
+        if (referencesDeletedData(rule)) {
+            return;
+        }
         entitlementGuard.reconcileForMutation(rule.getUser());
         if (rule.getType() == TransactionType.TRANSFERENCIA) {
             rule.setCategory(categoryService.findTransferCategory(rule.getUser()));
@@ -2677,7 +2732,68 @@ public class TransactionServiceImpl implements TransactionService {
         txDto.setPaid(true);
         txDto.setIsFixed(false);
 
-        this.createTransaction(txDto);
+        create(txDto, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SavingsBalancePreviewDTO previewSavingsBalance(UUID accountId, BigDecimal newBalance) {
+        Accounts account = findMySavings(accountId);
+        BigDecimal balance = account.getCurrentBalance();
+        BigDecimal difference = newBalance.subtract(balance);
+
+        long now = DateUtils.getEpochNow();
+        Long last = repository.findLastBalanceUpdateDate(accountId, now);
+        LocalDate since = DateUtils.epochToLocalDate(last != null ? last : account.getCreatedAt());
+        LocalDate today = DateUtils.epochToLocalDate(now);
+        int months = (int) ChronoUnit.MONTHS.between(since, today);
+        if (since.plusMonths(months).isBefore(today)) months++;
+        months = Math.max(months, 1);
+
+        BigDecimal limit = balance.max(BigDecimal.ZERO)
+                .multiply(MONTHLY_YIELD_LIMIT)
+                .multiply(BigDecimal.valueOf(months))
+                .setScale(2, RoundingMode.HALF_UP);
+        boolean suspicious = difference.signum() > 0 && (balance.signum() <= 0 || difference.compareTo(limit) > 0);
+        return new SavingsBalancePreviewDTO(difference, months, limit, suspicious);
+    }
+
+    @Override
+    @Transactional
+    public void updateSavingsBalance(UUID accountId, BigDecimal newBalance, SavingsBalanceDTO.Kind kind) {
+        Users user = SecurityContextUtils.getCurrentUser();
+        invoicesService.lockPaymentsForUser(user.getId());
+        Accounts account = findMySavings(accountId);
+        BigDecimal difference = newBalance.subtract(account.getCurrentBalance());
+        if (difference.signum() == 0) return;
+
+        if (kind == SavingsBalanceDTO.Kind.ADJUSTMENT) {
+            adjustBalance(accountId, newBalance);
+            return;
+        }
+        if (difference.signum() < 0) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.YIELD_MUST_BE_POSITIVE);
+        }
+
+        TransactionDTO txDto = new TransactionDTO();
+        txDto.setName("Rendimento da poupança");
+        txDto.setAmount(difference);
+        txDto.setType(TransactionType.RECEITA);
+        txDto.setDate(DateUtils.getEpochNow());
+        txDto.setAccountId(accountId);
+        txDto.setCategoryId(categoryService.ensureYieldCategory(user).getId());
+        txDto.setPaid(true);
+        txDto.setIsFixed(false);
+
+        create(txDto, true);
+    }
+
+    private Accounts findMySavings(UUID accountId) {
+        Accounts account = accountsService.findMyAccountById(accountId);
+        if (account.getType() != AccountType.SAVINGS) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.NOT_SAVINGS_ACCOUNT);
+        }
+        return account;
     }
 
     private void deleteInstallmentsAndRestoreInvoice(UUID purchaseId, long dateNow) {
@@ -2890,6 +3006,13 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     private record TransferPair(Transactions out, Transactions in) {
+    }
+
+    /** Regra que aponta para cadastro excluído não gera novos lançamentos. */
+    private boolean referencesDeletedData(RecurrenceRule rule) {
+        return rule.getAccount().getDeletedAt() != null
+                || (rule.getTargetAccount() != null && rule.getTargetAccount().getDeletedAt() != null)
+                || (rule.getType() != TransactionType.TRANSFERENCIA && rule.getCategory().getDeletedAt() != null);
     }
 
     private void createProjectedCreditCardExpense(RecurrenceRule rule, long epochNextDate) {

@@ -7,6 +7,8 @@ import com.cainanbt.softwares.controleja.dtos.responses.UserResponseDTO;
 import com.cainanbt.softwares.controleja.dtos.responses.UserEntitlementsDTO;
 import com.cainanbt.softwares.controleja.services.EmailVerificationService;
 import com.cainanbt.softwares.controleja.services.EntitlementService;
+import com.cainanbt.softwares.controleja.services.entitlements.PlusTrialService;
+import com.cainanbt.softwares.controleja.dtos.responses.PlusTrialDTO;
 import com.cainanbt.softwares.controleja.services.UsersService;
 import com.cainanbt.softwares.controleja.utils.ConstsMessages;
 import com.cainanbt.softwares.controleja.utils.SecurityContextUtils;
@@ -32,20 +34,38 @@ public class UsersController {
     private final UsersService usersService;
     private final EmailVerificationService emailVerificationService;
     private final EntitlementService entitlementService;
+    private final PlusTrialService plusTrialService;
 
     public UsersController(
             UsersService usersService,
             EmailVerificationService emailVerificationService,
-            EntitlementService entitlementService
+            EntitlementService entitlementService,
+            PlusTrialService plusTrialService
     ) {
         this.usersService = usersService;
         this.emailVerificationService = emailVerificationService;
         this.entitlementService = entitlementService;
+        this.plusTrialService = plusTrialService;
     }
 
     @GetMapping("/me/entitlements")
     public ResponseEntity<UserEntitlementsDTO> getMyEntitlements() {
         return ResponseEntity.ok(entitlementService.buildForUser(SecurityContextUtils.getCurrentUser()));
+    }
+
+    @GetMapping("/me/plus-trial")
+    public PlusTrialDTO getPlusTrial() {
+        return plusTrialService.status(SecurityContextUtils.getCurrentUser());
+    }
+
+    @PostMapping("/me/plus-trial")
+    public PlusTrialDTO activatePlusTrial() {
+        return plusTrialService.activate(SecurityContextUtils.getCurrentUser());
+    }
+
+    @PostMapping("/me/plus-trial/extend")
+    public PlusTrialDTO extendPlusTrial() {
+        return plusTrialService.extend(SecurityContextUtils.getCurrentUser());
     }
 
     /**

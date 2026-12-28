@@ -8,4 +8,7 @@ public interface EntitlementService {
     UserEntitlementsDTO buildForUser(Users user);
 
     EffectivePlan resolvePlan(Users user);
+
+    /** Plano sem considerar o teste gratuito do Plus. */
+    EffectivePlan resolveBasePlan(Users user);
 }

@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.enums.AccountType;
+import com.cainanbt.softwares.controleja.repositories.GoalRepository;
 import com.cainanbt.softwares.controleja.dtos.AccountDTO;
 import com.cainanbt.softwares.controleja.entities.Accounts;
 import com.cainanbt.softwares.controleja.entities.Users;
@@ -37,6 +39,7 @@ public class AccountsServiceImpl implements AccountsService {
     private final AccountDomainValidator accountDomainValidator = new AccountDomainValidator();
 
     private final AccountsRepository repository;
+    private final GoalRepository goalRepository;
     private final TransactionRepository transactionRepository;
     private final RecurrenceRuleRepository recurrenceRuleRepository;
     private final CreditCardRepository creditCardRepository;
@@ -58,6 +61,11 @@ public class AccountsServiceImpl implements AccountsService {
         String normalizedName = normalizeName(dto.getName());
         accountDomainValidator.validateUniqueNameAndType(repository, user.getId(), normalizedName, dto.getType(), null);
 
+        boolean main = Boolean.TRUE.equals(dto.getIsMain());
+        if (main) {
+            repository.clearMainByUserId(user.getId());
+        }
+
         Accounts newAccount = Accounts.builder()
                 .id(ID.generate())
                 .name(normalizedName)
@@ -73,6 +81,7 @@ public class AccountsServiceImpl implements AccountsService {
                 .icon(resolveOrDefault(dto.getIcon(), DEFAULT_ICON))
                 .color(resolveOrDefault(dto.getColor(), DEFAULT_COLOR))
                 .isDefault(dto.getIsDefault() != null ? dto.getIsDefault() : false)
+                .isMain(main)
                 .build();
 
         return repository.save(newAccount);
@@ -118,6 +127,7 @@ public class AccountsServiceImpl implements AccountsService {
      * Atualiza dados cadastrais editáveis e preserva saldos movimentados por transações.
      */
     @Override
+    @Transactional
     public Accounts updateAccount(UUID id, AccountDTO dto) {
         Users currentUser = SecurityContextUtils.getCurrentUser();
         entitlementGuard.reconcileForMutation(currentUser);
@@ -129,11 +139,20 @@ public class AccountsServiceImpl implements AccountsService {
         accountDomainValidator.validateUniqueNameAndType(repository, currentUser.getId(), normalizedName, dto.getType(), account.getId());
 
         if (dto.getName() != null) account.setName(normalizedName);
-        if (dto.getType() != null) account.setType(dto.getType());
+        if (dto.getType() != null) {
+            if (account.getType() == AccountType.SAVINGS && dto.getType() != AccountType.SAVINGS) {
+                goalRepository.deleteByAccountId(account.getId());
+            }
+            account.setType(dto.getType());
+        }
         if (dto.getInstitution() != null) account.setInstitution(normalizeInstitution(dto.getInstitution()));
         if (dto.getIcon() != null) account.setIcon(resolveOrDefault(dto.getIcon(), DEFAULT_ICON));
         if (dto.getColor() != null) account.setColor(resolveOrDefault(dto.getColor(), DEFAULT_COLOR));
         if (dto.getIsDefault() != null) account.setIsDefault(dto.getIsDefault());
+        if (dto.getIsMain() != null) {
+            if (dto.getIsMain()) repository.clearMainByUserId(currentUser.getId());
+            account.setIsMain(dto.getIsMain());
+        }
         if (dto.getCalculateBalance() != null) account.setCalculateBalance(dto.getCalculateBalance());
 
         account.setUpdatedAt(DateUtils.getEpochNow());
@@ -154,6 +173,7 @@ public class AccountsServiceImpl implements AccountsService {
 
         account.setDeletedAt(DateUtils.getEpochNow());
         repository.save(account);
+        goalRepository.deleteByAccountId(account.getId());
     }
 
     /**

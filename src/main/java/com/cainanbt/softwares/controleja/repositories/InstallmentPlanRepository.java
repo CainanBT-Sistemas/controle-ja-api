@@ -76,7 +76,8 @@ public interface InstallmentPlanRepository extends JpaRepository<InstallmentPlan
     /**
      * Busca parcelas do usuário por período para relatórios.
      */
-    @Query("SELECT i FROM InstallmentPlan i WHERE i.user.id = :userId AND i.date BETWEEN :start AND :end AND i.deletedAt IS NULL")
+    @Query("SELECT i FROM InstallmentPlan i WHERE i.user.id = :userId AND i.date BETWEEN :start AND :end AND i.deletedAt IS NULL "
+            + "ORDER BY i.date DESC, i.createdAt DESC, i.id DESC")
     List<InstallmentPlan> findByUserAndDateBetween(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     /**
@@ -87,7 +88,8 @@ public interface InstallmentPlanRepository extends JpaRepository<InstallmentPlan
             "AND i.user.id = :userId " +
             "AND t.vehicle IS NOT NULL " +
             "AND i.date BETWEEN :start AND :end " +
-            "AND i.deletedAt IS NULL AND t.deletedAt IS NULL")
+            "AND i.deletedAt IS NULL AND t.deletedAt IS NULL " +
+            "ORDER BY i.date DESC, i.createdAt DESC, i.id DESC")
     List<InstallmentPlan> findVehicleInstallmentsByUserAndDateBetween(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     /**

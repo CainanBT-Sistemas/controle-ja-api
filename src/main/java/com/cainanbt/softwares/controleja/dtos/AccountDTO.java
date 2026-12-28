@@ -27,5 +27,6 @@ public class AccountDTO {
     private String icon;
     private String color;
     private Boolean isDefault;
+    private Boolean isMain;
     private Boolean calculateBalance;
 }

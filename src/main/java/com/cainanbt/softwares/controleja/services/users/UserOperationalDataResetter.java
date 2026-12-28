@@ -27,8 +27,21 @@ public class UserOperationalDataResetter {
         deleteCreditCards(userId);
         deleteVehicleLogs(userId);
         deleteVehicles(userId);
+        deleteGoals(userId);
         deleteCategories(userId);
         deleteAccounts(userId);
+        deleteSupportTickets(userId);
+        deletePushTokens(userId);
+    }
+
+    /** So no expurgo definitivo: redefinir dados mantem a escolha de avisos de meta. */
+    public void deleteGoalSettings(UUID userId) {
+        execute("DELETE FROM goal_settings WHERE user_id = CAST(:userId AS uuid)", userId);
+    }
+
+    /** So no expurgo definitivo: redefinir dados ou desativar a conta mantem a escolha de notificacoes. */
+    public void deletePushPreferences(UUID userId) {
+        execute("DELETE FROM push_preferences WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
     private void breakCircularReferences(UUID userId) {
@@ -81,6 +94,13 @@ public class UserOperationalDataResetter {
         execute("DELETE FROM vehicles WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
+    private void deleteGoals(UUID userId) {
+        execute("DELETE FROM goal_alerts WHERE goal_id IN (SELECT id FROM goals WHERE user_id = CAST(:userId AS uuid))",
+                userId);
+        execute("DELETE FROM goals WHERE user_id = CAST(:userId AS uuid)", userId);
+        execute("UPDATE goal_settings SET net_salary = NULL WHERE user_id = CAST(:userId AS uuid)", userId);
+    }
+
     private void deleteCategories(UUID userId) {
         execute("""
                 DELETE FROM category
@@ -92,6 +112,14 @@ public class UserOperationalDataResetter {
 
     private void deleteAccounts(UUID userId) {
         execute("DELETE FROM accounts WHERE user_id = CAST(:userId AS uuid)", userId);
+    }
+
+    private void deleteSupportTickets(UUID userId) {
+        execute("DELETE FROM support_tickets WHERE user_id = CAST(:userId AS uuid)", userId);
+    }
+
+    private void deletePushTokens(UUID userId) {
+        execute("DELETE FROM push_tokens WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 
     private void execute(String sql, UUID userId) {

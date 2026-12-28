@@ -165,5 +165,8 @@ public class InvoiceDomainValidator {
         if (sourceAccount.getType() == AccountType.CREDIT_CARD) {
             throw new BadRequestException(ConstsMessages.ERROR_TITLE, "A conta de pagamento não pode ser uma conta de cartão de crédito.");
         }
+        if (sourceAccount.getType() == AccountType.SAVINGS) {
+            throw new BadRequestException(ConstsMessages.ERROR_TITLE, ConstsMessages.SAVINGS_ONLY_TRANSFER);
+        }
     }
 }

@@ -1,7 +1,8 @@
 package com.cainanbt.softwares.controleja.dtos;
 
+import java.util.UUID;
 import com.cainanbt.softwares.controleja.utils.StrictBigDecimalDeserializer;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -39,4 +40,8 @@ public class VehicleDTO {
 
     @Positive(message = "A capacidade do tanque deve ser maior que zero")
     private Double tankCapacity;
+
+    // Forma de pagamento padrao dos lancamentos do veiculo: conta ou cartao.
+    private UUID defaultAccountId;
+    private UUID defaultCardId;
 }

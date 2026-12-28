@@ -230,7 +230,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                 .thenComparing(
                         InstallmentPlan::getDate,
                         Comparator.nullsLast(Comparator.reverseOrder())
-                );
+                )
+                .thenComparing(InstallmentPlan::getId, Comparator.nullsLast(Comparator.naturalOrder()));
     }
 
     /**
@@ -544,7 +545,8 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
                                     .toList())
                             .build();
                 })
-                .sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
+                .sorted(Comparator.comparing(AdvanceablePurchaseDTO::getName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(AdvanceablePurchaseDTO::getPurchaseId))
                 .collect(Collectors.toList());
 
         return result;
@@ -906,7 +908,7 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
 
         CreditCard card = invoiceDomainValidator.requireInvoiceCard(invoice);
         Accounts cardAccount = invoiceDomainValidator.requireCardAccount(card);
-        Category category = findPaymentCategory(currentUser);
+        Category category = categoryService.findTransferCategory(currentUser);
         long now = DateUtils.getEpochNow();
         long paymentDate = request.getPaymentDate() != null ? request.getPaymentDate() : now;
         boolean advancePayment = isAdvancePayment(request, invoice, card, paymentDate);
@@ -1186,14 +1188,6 @@ public class InvoicesWebServiceImpl implements InvoicesWebService {
         if (Boolean.TRUE.equals(payment.getPaid())) {
             card.setCurrentLimit(card.getCurrentLimit().subtract(restoredLimit == null ? principal : restoredLimit));
             creditCardService.updateLimit(card);
-        }
-    }
-
-    private Category findPaymentCategory(Users user) {
-        try {
-            return categoryService.findCategoryByUserAndName(user, "Transfêrencia");
-        } catch (RuntimeException ignored) {
-            return categoryService.findCategoryByUserAndName(user, "Reajuste de Saldo");
         }
     }
 

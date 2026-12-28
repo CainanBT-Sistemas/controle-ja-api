@@ -1,5 +1,7 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.repositories.AccountsRepository;
+import com.cainanbt.softwares.controleja.repositories.CreditCardRepository;
 import com.cainanbt.softwares.controleja.dtos.VehicleDTO;
 import com.cainanbt.softwares.controleja.entities.Users;
 import com.cainanbt.softwares.controleja.entities.Vehicle;
@@ -28,6 +30,8 @@ public class VehicleServiceImpl implements VehicleService {
     private final VehicleDomainValidator vehicleDomainValidator = new VehicleDomainValidator();
     private final VehicleRepository repository;
     private final EntitlementMutationGuard entitlementGuard;
+    private final AccountsRepository accountsRepository;
+    private final CreditCardRepository creditCardRepository;
 
     /**
      * Cria um veículo do usuário autenticado usando o odômetro informado como leitura inicial e atual.
@@ -57,6 +61,7 @@ public class VehicleServiceImpl implements VehicleService {
                 .user(user)
                 .createdAt(DateUtils.getEpochNow())
                 .build();
+        applyDefaultPayment(vehicle, dto, user);
 
         return repository.save(vehicle);
     }
@@ -111,7 +116,7 @@ public class VehicleServiceImpl implements VehicleService {
     }
 
     /**
-     * Atualiza apenas o apelido do veículo para preservar dados estruturais e histórico de odômetro.
+     * Atualiza o apelido e a forma de pagamento padrão, para preservar dados estruturais e histórico de odômetro.
      */
     @Override
     public Vehicle updateVehicle(UUID id, VehicleDTO dto) {
@@ -124,9 +129,33 @@ public class VehicleServiceImpl implements VehicleService {
         if (dto.getName() != null && !dto.getName().trim().isEmpty()) {
             vehicle.setName(dto.getName());
         }
+        applyDefaultPayment(vehicle, dto, currentUser);
 
         vehicle.setUpdatedAt(DateUtils.getEpochNow());
         return repository.save(vehicle);
+    }
+
+    /** Guarda a conta ou o cartao padrao, sempre do proprio usuario; o cartao tem prioridade. */
+    private void applyDefaultPayment(Vehicle vehicle, VehicleDTO dto, Users user) {
+        UUID cardId = dto.getDefaultCardId();
+        UUID accountId = cardId == null ? dto.getDefaultAccountId() : null;
+        if (cardId != null && creditCardRepository.findByIdAndNotDeleted(cardId)
+                .filter(card -> card.getUser().getId().equals(user.getId())).isEmpty()) {
+            // O padrao ja salvo pode ter sido apagado depois: nesse caso so limpa.
+            if (!cardId.equals(vehicle.getDefaultCardId())) {
+                throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Cartão padrão inválido.");
+            }
+            cardId = null;
+        }
+        if (accountId != null && accountsRepository.findByIdAndNotDeleted(accountId)
+                .filter(account -> account.getUser().getId().equals(user.getId())).isEmpty()) {
+            if (!accountId.equals(vehicle.getDefaultAccountId())) {
+                throw new BadRequestException(ConstsMessages.ERROR_TITLE, "Conta padrão inválida.");
+            }
+            accountId = null;
+        }
+        vehicle.setDefaultCardId(cardId);
+        vehicle.setDefaultAccountId(accountId);
     }
 
     /**

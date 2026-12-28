@@ -20,7 +20,8 @@ public interface InvoicesRepository extends JpaRepository<Invoices, UUID> {
     /**
      * Busca faturas do usuário em um intervalo de vencimento.
      */
-    @Query("SELECT i FROM Invoices i WHERE i.user.id = :userId AND i.expirationDate BETWEEN :start AND :end AND i.deletedAt IS NULL")
+    @Query("SELECT i FROM Invoices i WHERE i.user.id = :userId AND i.expirationDate BETWEEN :start AND :end AND i.deletedAt IS NULL "
+            + "ORDER BY i.expirationDate ASC, i.createdAt ASC, i.id ASC")
     List<Invoices> findByUserAndDateBetween(@Param("userId") UUID userId, @Param("start") Long start, @Param("end") Long end);
 
     /**

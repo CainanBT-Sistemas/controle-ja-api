@@ -5,13 +5,13 @@ import com.cainanbt.softwares.controleja.services.billing.PubSubAuthorization;
 import com.cainanbt.softwares.controleja.services.billing.google.GooglePlayFailure;
 import com.cainanbt.softwares.controleja.services.billing.google.GooglePlayGateway;
 import com.cainanbt.softwares.controleja.services.billing.google.PurchaseSnapshot;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
@@ -47,8 +47,8 @@ class BillingIntegrationTest extends BaseTest {
     private static final String PLUS = "controleja_plus";
     private static final String NO_ADS = "controleja_no_ads_lifetime";
 
-    @MockBean private GooglePlayGateway google;
-    @SpyBean private PubSubAuthorization pubsub;
+    @MockitoBean private GooglePlayGateway google;
+    @MockitoSpyBean private PubSubAuthorization pubsub;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper json;
 

@@ -123,9 +123,10 @@ public class TransactionHelper {
      */
     public LocalDateTime calculateInvoiceDate(LocalDateTime refDate, int closeDay, int bestDay) {
         int closeDayInMonth = Math.min(closeDay, refDate.toLocalDate().lengthOfMonth());
-        if (refDate.getDayOfMonth() >= closeDayInMonth) {
-            refDate = refDate.plusMonths(1);
-        }
+        int monthsAhead = refDate.getDayOfMonth() >= closeDayInMonth ? 1 : 0;
+        // quando fecha depois do dia do vencimento, a fatura vence no mes seguinte ao fechamento (InvoiceDateService)
+        if (closeDay > bestDay) monthsAhead++;
+        refDate = refDate.plusMonths(monthsAhead);
 
         int year = refDate.getYear();
         int month = refDate.getMonthValue();

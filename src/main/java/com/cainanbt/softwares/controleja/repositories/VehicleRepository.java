@@ -14,6 +14,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     /**
      * Busca veículos ativos do usuário.
      */
+    @Query("SELECT v FROM Vehicle v WHERE v.user.id = :userId AND v.deletedAt IS NULL "
+            + "ORDER BY v.createdAt ASC, v.id ASC")
     List<Vehicle> findByUserIdAndDeletedAtIsNull(UUID userId);
 
     @Query("SELECT COUNT(v) FROM Vehicle v WHERE v.user.id = :userId AND v.deletedAt IS NULL "
