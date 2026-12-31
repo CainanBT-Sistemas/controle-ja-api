@@ -248,4 +248,8 @@ public interface TransactionRepository extends JpaRepository<Transactions, UUID>
      */
     @Query("SELECT COUNT(t) > 0 FROM Transactions t WHERE t.targetInvoice.creditCard.id = :cardId AND t.user.id = :userId AND t.deletedAt IS NULL")
     boolean existsActiveByTargetInvoiceCreditCardIdAndUserId(@Param("cardId") UUID cardId, @Param("userId") UUID userId);
+
+    @Query("SELECT t FROM Transactions t WHERE t.user.id = :userId AND t.type = com.cainanbt.softwares.controleja.enums.TransactionType.DESPESA " +
+            "AND t.trackItemReceipts = true AND t.itemReceiptsClosed = false AND t.enabled = true AND t.deletedAt IS NULL AND t.parentTransaction IS NULL")
+    java.util.List<Transactions> findOpenReceiptExpenses(@Param("userId") java.util.UUID userId);
 }

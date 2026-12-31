@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardAlertDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardFullSummaryDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.FinancialSummaryDTO;
@@ -56,6 +57,7 @@ public class DashboardServiceImp implements DashboardService {
     private final AccountsService accountsService;
     private final CreditCardService creditCardService;
     private final InvoiceDateService invoiceDateService;
+    private final com.cainanbt.softwares.controleja.services.transactions.ItemReceiptService itemReceiptService;
 
     @Override
     public List<TransactionResponseDTO> getTransactionDetails(Long start, Long end) {
@@ -237,6 +239,7 @@ public class DashboardServiceImp implements DashboardService {
 
         DashboardAlertBuckets payableBuckets = splitTransactions(repository.findPendingUpToDate(userId, TransactionType.DESPESA, end), todayEpoch);
         DashboardAlertBuckets receivableBuckets = splitTransactions(repository.findPendingUpToDate(userId, TransactionType.RECEITA, end), todayEpoch);
+        itemReceiptService.planAlerts(userId, end).forEach(alert -> receivableBuckets.add(alert, todayEpoch));
         DashboardAlertBuckets invoiceBuckets = splitInvoices(invoicesRepository.findPendingInvoicesUpToDate(userId, end), today, todayEpoch);
 
         BigDecimal projectedPayables = payableBuckets.totalAmount().add(invoiceBuckets.totalAmount());
