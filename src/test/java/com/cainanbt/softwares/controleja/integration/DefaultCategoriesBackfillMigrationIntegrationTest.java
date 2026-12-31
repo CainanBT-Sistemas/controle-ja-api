@@ -50,7 +50,7 @@ class DefaultCategoriesBackfillMigrationIntegrationTest {
 
             UUID emptyUser = insertUser("empty@controleja.test");
 
-            migrate(dataSource, "17");
+            migrate(dataSource, "30");
 
             List<String> expected = defaultsOfANewAccount();
             assertEquals(expected, defaultsOf(oldUser));

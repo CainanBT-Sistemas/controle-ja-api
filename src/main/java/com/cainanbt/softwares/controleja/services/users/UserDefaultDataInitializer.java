@@ -123,6 +123,11 @@ public class UserDefaultDataInitializer {
         createExpenseGroup(user, "Dívidas e Financiamentos", "money_off", "#D32F2F", now,
                 "Empréstimos", "request_quote",
                 "Juros", "percent");
+        createExpenseGroup(user, "Eletrônicos", "devices", "#5C6BC0", now,
+                "Informática", "computer",
+                "Celulares e tablets", "smartphone",
+                "TV e áudio", "tv",
+                "Videogames", "videogame_asset");
         createExpenseGroup(user, "Outros", "category", "#BDBDBD", now);
 
         Category vehicle = createDefaultCategory(user, "Veículo", TransactionType.DESPESA.name(), "directions_car", "#3F51B5", now, null);
