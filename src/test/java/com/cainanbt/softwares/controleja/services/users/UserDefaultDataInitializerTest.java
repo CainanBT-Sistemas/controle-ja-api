@@ -60,6 +60,7 @@ class UserDefaultDataInitializerTest {
         expected.put("Presentes e Doações", "Presentes, Doações");
         expected.put("Impostos e Taxas", "Impostos, Taxas bancárias");
         expected.put("Dívidas e Financiamentos", "Empréstimos, Juros");
+        expected.put("Eletrônicos", "Informática, Celulares e tablets, TV e áudio, Videogames");
         expected.put("Outros", "");
 
         Map<String, String> actual = new LinkedHashMap<>();

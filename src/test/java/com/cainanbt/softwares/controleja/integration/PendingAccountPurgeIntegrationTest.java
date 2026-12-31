@@ -55,6 +55,8 @@ class PendingAccountPurgeIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM transactions");
         jdbc.update("DELETE FROM recurrence_rules");
         jdbc.update("DELETE FROM credit_cards");
+        // Outro teste pode deixar registros em vehicle_logs, que prendem o veículo.
+        jdbc.execute("DROP TABLE IF EXISTS vehicle_logs");
         jdbc.update("DELETE FROM vehicles");
         jdbc.update("DELETE FROM category");
         jdbc.update("DELETE FROM accounts");

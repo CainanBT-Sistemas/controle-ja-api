@@ -105,6 +105,7 @@ class FlywayBaselineIntegrationTest {
             "fk_invoicess_user",
             "fk_transactions_target_invoice",
             "transaction_item_receipts_owner_id_fkey",
+            "trips_user_id_fkey",
             "transaction_item_receipts_user_id_fkey",
             "transaction_item_receipts_account_id_fkey",
             "transaction_item_receipts_movement_id_fkey",
@@ -154,6 +155,7 @@ class FlywayBaselineIntegrationTest {
             "idx_transactions_target_invoice",
             "idx_transaction_receipt_owner",
             "idx_item_receipt_owner",
+            "idx_trips_user",
             "idx_invoices_user_expiration_deleted",
             "idx_invoices_user_card_expiration",
             "idx_invoices_card_month_year",
@@ -259,7 +261,7 @@ class FlywayBaselineIntegrationTest {
                     )
             );
             assertEquals(
-                    82,
+                    87,
                     jdbc.queryForObject(
                             "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                             Integer.class,
@@ -294,13 +296,13 @@ class FlywayBaselineIntegrationTest {
     private void assertMigrationAppliedSuccessfully(Flyway flyway, JdbcTemplate jdbc) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("28", current.getVersion().getVersion());
+        assertEquals("31", current.getVersion().getVersion());
         assertEquals(MigrationState.SUCCESS, current.getState());
         assertEquals(
-                28,
+                31,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history "
-                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28') AND success = true",
+                                + "WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31') AND success = true",
                         Integer.class
                 )
         );
@@ -347,6 +349,7 @@ class FlywayBaselineIntegrationTest {
                         "RecurrenceRule",
                         "Transactions",
                         "TransactionItemReceipt",
+                        "Trip",
                         "Invoices",
                         "InstallmentPlan",
                         "ClosedTestTester",
@@ -482,7 +485,7 @@ class FlywayBaselineIntegrationTest {
                 )
         );
         assertEquals(
-                82,
+                87,
                 jdbc.queryForObject(
                         "SELECT COUNT(*) FROM category WHERE user_id = ? AND is_default = true",
                         Integer.class,

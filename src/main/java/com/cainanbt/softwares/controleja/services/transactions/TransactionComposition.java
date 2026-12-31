@@ -83,7 +83,26 @@ public final class TransactionComposition {
                 }
                 if (id == null) id = java.util.UUID.randomUUID();
                 if (!ids.add(id)) throw invalid("Os identificadores dos itens devem ser únicos.");
-                return new TransactionItemDTO(item.name().strip(), item.amount(), id);
+                // Sem o campo, mantém o combinado anterior; zero remove.
+                Integer count = item.receiptInstallments();
+                Long firstDue = item.receiptFirstDue();
+                if (count == null && owner.getItems() != null) {
+                    java.util.UUID itemId = id;
+                    TransactionItemDTO old = owner.getItems().stream()
+                            .filter(previous -> itemId.equals(previous.id())).findFirst().orElse(null);
+                    if (old != null) {
+                        count = old.receiptInstallments();
+                        firstDue = old.receiptFirstDue();
+                    }
+                }
+                if (count == null || count == 0) return new TransactionItemDTO(item.name().strip(), item.amount(), id);
+                if (firstDue == null || firstDue < 0 || firstDue > 4102444800000L) {
+                    throw invalid("Informe o primeiro vencimento do combinado.");
+                }
+                if (item.amount().compareTo(BigDecimal.valueOf(count, 2)) < 0) {
+                    throw invalid("O valor é pequeno demais para tantas parcelas.");
+                }
+                return new TransactionItemDTO(item.name().strip(), item.amount(), id, count, firstDue);
             }).toList());
         }
     }

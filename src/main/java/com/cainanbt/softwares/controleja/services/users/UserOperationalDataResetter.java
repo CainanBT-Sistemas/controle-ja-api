@@ -98,6 +98,7 @@ public class UserOperationalDataResetter {
         execute("DELETE FROM goal_alerts WHERE goal_id IN (SELECT id FROM goals WHERE user_id = CAST(:userId AS uuid))",
                 userId);
         execute("DELETE FROM goals WHERE user_id = CAST(:userId AS uuid)", userId);
+        execute("DELETE FROM trips WHERE user_id = CAST(:userId AS uuid)", userId);
         execute("UPDATE goal_settings SET net_salary = NULL WHERE user_id = CAST(:userId AS uuid)", userId);
     }
 

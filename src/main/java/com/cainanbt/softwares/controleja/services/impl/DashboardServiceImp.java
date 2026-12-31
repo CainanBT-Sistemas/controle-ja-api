@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.services.impl;
 
+import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardAlertDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.ChartDataDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardFullSummaryDTO;
 import com.cainanbt.softwares.controleja.dtos.dashboard.FinancialSummaryDTO;
@@ -56,6 +57,8 @@ public class DashboardServiceImp implements DashboardService {
     private final AccountsService accountsService;
     private final CreditCardService creditCardService;
     private final InvoiceDateService invoiceDateService;
+    private final com.cainanbt.softwares.controleja.services.transactions.ItemReceiptService itemReceiptService;
+    private final com.cainanbt.softwares.controleja.services.TripService tripService;
 
     @Override
     public List<TransactionResponseDTO> getTransactionDetails(Long start, Long end) {
@@ -237,10 +240,17 @@ public class DashboardServiceImp implements DashboardService {
 
         DashboardAlertBuckets payableBuckets = splitTransactions(repository.findPendingUpToDate(userId, TransactionType.DESPESA, end), todayEpoch);
         DashboardAlertBuckets receivableBuckets = splitTransactions(repository.findPendingUpToDate(userId, TransactionType.RECEITA, end), todayEpoch);
+        itemReceiptService.planAlerts(userId, end).forEach(alert -> receivableBuckets.add(alert, todayEpoch));
+        List<DashboardAlertDTO> splitShares = tripService.receivableAlerts(SecurityContextUtils.getCurrentUser(), end);
+        splitShares.stream().filter(alert -> alert.getDueDate() != null)
+                .forEach(alert -> receivableBuckets.add(alert, todayEpoch));
         DashboardAlertBuckets invoiceBuckets = splitInvoices(invoicesRepository.findPendingInvoicesUpToDate(userId, end), today, todayEpoch);
 
         BigDecimal projectedPayables = payableBuckets.totalAmount().add(invoiceBuckets.totalAmount());
         BigDecimal projectedReceivables = receivableBuckets.totalAmount();
+        // Sem data combinada aparece na lista, mas não entra na previsão de saldo.
+        splitShares.stream().filter(alert -> alert.getDueDate() == null)
+                .forEach(alert -> receivableBuckets.add(alert, todayEpoch));
         long startThreeMonthsAgo = Math.max(0L, nowEpoch - THREE_MONTHS_IN_MILLIS);
         BigDecimal totalLast3Months = repository.getTotalByType(userId, TransactionType.DESPESA, startThreeMonthsAgo, nowEpoch);
         BigDecimal projectedVariables = projectionCalculator.averageLastThreeMonths(totalLast3Months);

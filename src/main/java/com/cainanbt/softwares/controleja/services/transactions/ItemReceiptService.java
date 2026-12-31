@@ -1,5 +1,6 @@
 package com.cainanbt.softwares.controleja.services.transactions;
 
+import com.cainanbt.softwares.controleja.dtos.dashboard.DashboardAlertDTO;
 import com.cainanbt.softwares.controleja.controller.ItemReceiptController.Completion;
 import com.cainanbt.softwares.controleja.dtos.*;
 import com.cainanbt.softwares.controleja.entities.*;
@@ -167,7 +168,7 @@ public class ItemReceiptService {
             .movement(movement).amount(amount).date(date).kind(kind).allocations(allocations).createdAt(DateUtils.getEpochNow()).build());
     }
 
-    private Category reimbursementCategory(Users user) {
+    public Category reimbursementCategory(Users user) {
         return categories.findByUserIdAndDeletedAtIsNull(user.getId()).stream()
             .filter(c->"RECEITA".equals(c.getCategoryType()) && "Reembolsos de despesas".equals(c.getName())).findFirst()
             .orElseGet(()->categories.save(Category.builder().id(UUID.randomUUID()).user(user).name("Reembolsos de despesas")
@@ -289,7 +290,11 @@ public class ItemReceiptService {
         out.put("items",items(tx).stream().map(i->{
             BigDecimal paid=allocated.getOrDefault(i.id(),BigDecimal.ZERO); Map<String,Object> item=new LinkedHashMap<>();
             item.put("id",i.id());item.put("name",i.name());item.put("amount",i.amount());item.put("receivedAmount",paid);item.put("outstandingAmount",i.amount().subtract(paid));
-            item.put("status",paid.signum()==0?"PENDING":paid.compareTo(i.amount())>=0?"RECEIVED":"PARTIAL");return item;
+            item.put("status",paid.signum()==0?"PENDING":paid.compareTo(i.amount())>=0?"RECEIVED":"PARTIAL");
+            item.put("receiptInstallments",i.receiptInstallments());item.put("receiptFirstDue",i.receiptFirstDue());
+            ReceiptSchedule next=ReceiptSchedule.next(i,paid);
+            if(next!=null) { item.put("nextNumber",next.number());item.put("nextAmount",next.amount());item.put("nextDue",next.dueDate()); }
+            return item;
         }).toList());
         out.put("receipts",records.stream().filter(r->r.getAmount().signum()>0).map(r->{
             Map<String,Object> row=new LinkedHashMap<>();row.put("id",r.getId());row.put("itemId",r.getItemId());row.put("requestId",r.getRequestId());
@@ -298,6 +303,23 @@ public class ItemReceiptService {
         }).toList());
         return out;
     }
+    /** Cobranças combinadas em parcelas que vencem até o fim do período. */
+    public List<DashboardAlertDTO> planAlerts(UUID userId, long end) {
+        List<DashboardAlertDTO> alerts=new ArrayList<>();
+        for(Transactions tx:transactions.findOpenReceiptExpenses(userId)) {
+            Map<UUID,BigDecimal> allocated=null;
+            for(TransactionItemDTO item:items(tx)) {
+                if(item.receiptInstallments()==null) continue;
+                if(allocated==null) allocated=allocationTotals(history(tx));
+                for(ReceiptSchedule next:ReceiptSchedule.dueUntil(item,allocated.getOrDefault(item.id(),BigDecimal.ZERO),end))
+                    alerts.add(DashboardAlertDTO.builder().id(tx.getId())
+                        .description(item.name()+" · "+next.number()+"/"+next.count()+" · "+tx.getName())
+                        .amount(next.amount()).dueDate(next.dueDate()).type("REEMBOLSO").build());
+            }
+        }
+        return alerts;
+    }
+
     private void requireOpen(Transactions tx) {
         if(!Boolean.TRUE.equals(tx.getTrackItemReceipts())) fail("Ative o controle de recebimentos primeiro.");
         if(Boolean.TRUE.equals(tx.getItemReceiptsClosed())) fail("O controle já foi concluído.");
