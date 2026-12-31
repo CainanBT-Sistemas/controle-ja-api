@@ -154,10 +154,15 @@ public class TripService {
     /** Divide o total por cotas; os centavos que sobram ficam com o próprio usuário. */
     static List<TripDTO.Share> split(BigDecimal total, List<TripDTO.Participant> participants) {
         int shares = participants.stream().mapToInt(TripDTO.Participant::shares).sum();
-        BigDecimal perShare = total.divide(BigDecimal.valueOf(shares), 2, RoundingMode.DOWN);
-        BigDecimal remainder = total.subtract(perShare.multiply(BigDecimal.valueOf(shares)));
-        return participants.stream().map(p -> {
-            BigDecimal amount = perShare.multiply(BigDecimal.valueOf(p.shares()));
+        // Arredonda por pessoa, não por parte: assim a sobra não se acumula.
+        List<BigDecimal> amounts = participants.stream()
+                .map(p -> total.multiply(BigDecimal.valueOf(p.shares()))
+                        .divide(BigDecimal.valueOf(shares), 2, RoundingMode.DOWN))
+                .toList();
+        BigDecimal remainder = total.subtract(amounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+        return java.util.stream.IntStream.range(0, participants.size()).mapToObj(i -> {
+            TripDTO.Participant p = participants.get(i);
+            BigDecimal amount = amounts.get(i);
             BigDecimal owed = p.me() ? amount.add(remainder) : amount;
             return new TripDTO.Share(p.name(), p.shares(), p.me(), p.paid(), owed, p.id(), p.dueDate(),
                     BigDecimal.ZERO, p.me() || p.paid() ? BigDecimal.ZERO : owed);
